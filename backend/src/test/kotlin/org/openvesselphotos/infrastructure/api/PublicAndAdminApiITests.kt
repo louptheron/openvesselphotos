@@ -1737,6 +1737,14 @@ class PublicAndAdminApiITests {
             .andExpect(jsonPath("$.fromObservations").isNumber)
             .andExpect(jsonPath("$.fromPortVisits").value(0))
             .andExpect(jsonPath("$.lastUpdate").isNotEmpty)
+            // FRA000900001 was imported with its main gear, a technical data of the register
+            .andExpect(
+                jsonPath("$.registerImportedOn").value(
+                    java.time.LocalDate
+                        .now()
+                        .toString(),
+                ),
+            )
         pages
             .perform(onPortsHost("/_ports/mises-a-jour"))
             .andExpect(status().isOk)

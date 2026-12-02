@@ -7,7 +7,11 @@ Looks for new editions of the reference data of La Pêche française, which are 
 - the Ifremer stock statuses (backend/src/main/resources/ifremer/stock-status.csv): the next yearly "Bilan … du statut
   des ressources halieutiques";
 - FranceAgriMer's auction sales ("Ventes déclarées en halles à marée"): the workbook of the year after the one shown in
-  production, which is imported in /admin.
+  production, which is imported in /admin;
+- the EU fleet register (French vessels), whose export is imported in /admin: the register changes every working day,
+  so an issue is opened when enough vessels entered or left the French fleet since the last import shown in production,
+  or when that import is old. The export needs a CAPTCHA, so the changes are read from the GraphQL API behind the
+  register's search page, with its public API key in FLEET_REGISTER_API_KEY.
 
 Each new edition is printed; with --open-issues, it opens one GitHub issue (label "reference-data") unless an issue
 already exists for it, open or closed: closing the issue once the data is updated is enough. The acts of the EU already
@@ -27,6 +31,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,8 +46,24 @@ EU_SPARQL = "https://publications.europa.eu/webapi/rdf/sparql"
 ARCHIMER_OAI = "https://archimer.ifremer.fr/oai/OAIHandler"
 FRANCE_AGRIMER_FILES = "https://www.franceagrimer.fr/sites/default/files"
 PRODUCTION_URL = os.environ.get("PRODUCTION_URL", "https://lapechefrancaise.com")
+FLEET_REGISTER_SEARCH = "https://vessel-register.oceans-and-fisheries.ec.europa.eu/search-vessel"
+FLEET_REGISTER_GRAPHQL = "https://appsync-api-fleet-europa.ocean-store.ec.europa.eu/graphql"
+# The latest event of the most recently changed French vessels, one row each: about four months of events. More rows
+# exceed the API's response size.
+FLEET_REGISTER_ROWS = 1000
+# Entries into and exits from the French fleet since the import that make it worth importing again
+FLEET_REGISTER_MIN_ENTRIES_AND_EXITS = 20
+# Past this age, any change is enough (mostly modifications of the technical data)
+FLEET_REGISTER_MAX_AGE_DAYS = 90
+FLEET_ENTRIES = {"CEN", "IMP"}
+# As ImportVessels.OUT_OF_FLEET_EVENTS
+FLEET_EXITS = {"RET", "DES", "EXP"}
 
 LABEL = "reference-data"
+
+
+class NotReady(Exception):
+    """A source that can not be checked yet, e.g. before a deployment: a warning on pull requests, an error otherwise"""
 
 
 @dataclass
@@ -185,6 +206,141 @@ def french_pdf(work: str) -> str | None:
     return rows[0]["item"] if rows else None
 
 
+# The filter of the register's search page, for the French fishing vessels at their latest event
+FLEET_REGISTER_FILTER = {
+    "flagStateOption": "selectedMemberStates",
+    "flagState": ["FRA"],
+    "vesselTypeOption": "allFishingVessels",
+    "vesselType": [],
+    "startPeriodDate": None,
+    "endPeriodDate": None,
+    "periodOption": "latestEvent",
+    "vesselIdentifier": "",
+    "eventType": [],
+    "loaFrom": "",
+    "loaTo": "",
+    "gtFrom": "",
+    "gtTo": "",
+    "mainPowerFrom": "",
+    "mainPowerTo": "",
+    "publicAid": [],
+    "constructionYearFrom": "",
+    "constructionYearTo": "",
+    "nationalLicence": "all",
+    "vms": "all",
+    "ircs": "all",
+    "ers": "all",
+    "ersExemption": "all",
+    "ais": "all",
+    "gearMain": [],
+    "gearAux": [],
+    "fleetSegmentOption": "other",
+    "fleetSegment": [],
+    "registrationPlace": [],
+    "maritimeFront": [],
+    "nuts": [],
+}
+
+
+def check_fleet_register(today: datetime.date) -> list[Finding]:
+    quality = json.loads(http_get(f"{PRODUCTION_URL}/v1/ports/data-quality"))
+    if not quality.get("registerImportedOn"):
+        raise NotReady(f"No registerImportedOn in {PRODUCTION_URL}/v1/ports/data-quality: deploy the backend first")
+    imported_on = datetime.date.fromisoformat(quality["registerImportedOn"])
+
+    key = os.environ.get("FLEET_REGISTER_API_KEY")
+    if not key:
+        raise NotReady(
+            "FLEET_REGISTER_API_KEY is not set: copy the x-api-key header of the graphql requests of "
+            f"{FLEET_REGISTER_SEARCH} (browser developer tools) into the repository secret"
+        )
+    response = json.loads(
+        http_get(
+            FLEET_REGISTER_GRAPHQL,
+            data=json.dumps(
+                {
+                    "query": """
+                        query Latest($filter: SearchVesselFilter, $requestId: String!, $first: Int) {
+                          SearchVesselQuery(filter: $filter, first: $first, orderBy: [event_start_date_desc],
+                                            requestId: $requestId) {
+                            list { countryCode identificationCfr vesselName eventTypeCode eventStartDate }
+                          }
+                        }
+                    """,
+                    "variables": {
+                        "filter": FLEET_REGISTER_FILTER,
+                        "requestId": str(uuid.uuid4()),
+                        "first": FLEET_REGISTER_ROWS,
+                    },
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json", "x-api-key": key},
+        )
+    )
+    if response.get("errors") or not response.get("data"):
+        # An expired API key also ends here: replace the repository secret
+        raise RuntimeError(f"Fleet register API: {json.dumps(response.get('errors'))[:500]}")
+    rows = response["data"]["SearchVesselQuery"]["list"]
+    # Flagged FRA: a vessel bought abroad keeps its CFR (ESP…, GBR…)
+    if not rows or not all(row["countryCode"] == "FRA" for row in rows):
+        raise RuntimeError("Fleet register API: no French vessels, the filter may have changed")
+
+    # The import of a day may predate the events registered later that day: count them
+    changes = [row for row in rows if datetime.date.fromisoformat(row["eventStartDate"][:10]) >= imported_on]
+    at_least = "" if len(changes) < len(rows) else "au moins "
+    entries = [row for row in changes if row["eventTypeCode"] in FLEET_ENTRIES]
+    exits = [row for row in changes if row["eventTypeCode"] in FLEET_EXITS]
+    age = (today - imported_on).days
+    print(f"  {at_least}{len(changes)} French vessels changed since the import of {imported_on} ({age} days): "
+          f"{len(entries)} entries, {len(exits)} exits")
+    if not changes or (
+        len(entries) + len(exits) < FLEET_REGISTER_MIN_ENTRIES_AND_EXITS and age < FLEET_REGISTER_MAX_AGE_DAYS
+    ):
+        return []
+
+    by_event: dict[str, int] = {}
+    for row in changes:
+        by_event[row["eventTypeCode"]] = by_event.get(row["eventTypeCode"], 0) + 1
+
+    def line(row: dict) -> str:
+        return f"- {row['eventStartDate'][:10]} `{row['eventTypeCode']}` {row['identificationCfr']} {row['vesselName']}"
+
+    return [
+        Finding(
+            key=f"fleet-register:{imported_on}",
+            title=f"Registre de la flotte : {at_least}{len(changes)} navires français modifiés depuis l'import du "
+            f"{imported_on}",
+            body="\n".join(
+                [
+                    f"La production montre le registre importé le {imported_on} (il y a {age} jours, "
+                    f"{quality['registerVessels']} navires FRA). Depuis, d'après le "
+                    f"[registre de la flotte de l'UE]({FLEET_REGISTER_SEARCH}) :",
+                    "",
+                    f"- {len(entries)} entrées dans la flotte ({', '.join(sorted(FLEET_ENTRIES))})",
+                    f"- {len(exits)} sorties ({', '.join(sorted(FLEET_EXITS))})",
+                    f"- {at_least}{len(changes)} navires avec un nouvel événement : "
+                    + ", ".join(f"{count} {event}" for event, count in sorted(by_event.items(), key=lambda e: -e[1])),
+                    "",
+                    "<details><summary>Entrées et sorties</summary>",
+                    "",
+                    *[line(row) for row in entries + exits][:100],
+                    "",
+                    "</details>",
+                    "",
+                    "Pour mettre à jour :",
+                    "",
+                    "- [ ] Sur le registre, filtrer la France, puis Export Data → « Latest Event (All Data) » (CSV,"
+                    " avec un CAPTCHA)",
+                    "- [ ] L'importer dans `/admin` → « Importer des navires » ; vérifier que les colonnes sont"
+                    " reconnues (alias de `VesselsCsvParser`)",
+                    "- [ ] Relancer « Ports d'attache par les quartiers » (`FindHomePortsFromRegistration`) pour les"
+                    " nouveaux navires",
+                ]
+            ),
+        )
+    ]
+
+
 OAI = {"oai": "http://www.openarchives.org/OAI/2.0/", "dc": "http://purl.org/dc/elements/1.1/"}
 
 
@@ -318,12 +474,18 @@ def main() -> int:
         "EU TACs": check_eu,
         "Ifremer": check_ifremer,
         "FranceAgriMer": lambda: check_france_agrimer(today),
+        "EU fleet register": lambda: check_fleet_register(today),
     }
     findings = []
     failed = False
     for name, check in checks.items():
         try:
             found = check()
+        except NotReady as error:
+            # A pull request may change what production serves: only the scheduled and manual runs must have it
+            print(f"::{'error' if arguments.open_issues else 'warning'}::{name}: {error}")
+            failed = failed or arguments.open_issues
+            continue
         except Exception as error:  # noqa: BLE001 - report every source, then fail
             print(f"::error::{name}: {error!r}")
             failed = True

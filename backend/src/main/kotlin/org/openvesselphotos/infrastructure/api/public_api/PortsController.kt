@@ -49,6 +49,7 @@ class PortsController(
                 fromPortVisits = coverage.fromPortVisits,
                 fromRegistration = coverage.fromRegistration,
                 lastUpdate = getPorts.lastUpdate(),
+                registerImportedOn = coverage.registerImportedOn,
             ),
         )
     }
@@ -134,4 +135,6 @@ data class DataQualityDataOutput(
     val fromPortVisits: Int,
     val fromRegistration: Int,
     val lastUpdate: LocalDate?,
+    /** Day of the last import of the EU fleet register for the French vessels, watched by the Reference data workflow */
+    val registerImportedOn: LocalDate?,
 )
