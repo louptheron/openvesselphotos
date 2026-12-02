@@ -62,6 +62,10 @@ FLEET_EXITS = {"RET", "DES", "EXP"}
 LABEL = "reference-data"
 
 
+class NotReady(Exception):
+    """A source that can not be checked yet, e.g. before a deployment: a warning on pull requests, an error otherwise"""
+
+
 @dataclass
 class Finding:
     key: str
@@ -241,12 +245,12 @@ FLEET_REGISTER_FILTER = {
 def check_fleet_register(today: datetime.date) -> list[Finding]:
     quality = json.loads(http_get(f"{PRODUCTION_URL}/v1/ports/data-quality"))
     if not quality.get("registerImportedOn"):
-        raise RuntimeError(f"No registerImportedOn in {PRODUCTION_URL}/v1/ports/data-quality")
+        raise NotReady(f"No registerImportedOn in {PRODUCTION_URL}/v1/ports/data-quality: deploy the backend first")
     imported_on = datetime.date.fromisoformat(quality["registerImportedOn"])
 
     key = os.environ.get("FLEET_REGISTER_API_KEY")
     if not key:
-        raise RuntimeError(
+        raise NotReady(
             "FLEET_REGISTER_API_KEY is not set: copy the x-api-key header of the graphql requests of "
             f"{FLEET_REGISTER_SEARCH} (browser developer tools) into the repository secret"
         )
@@ -477,6 +481,11 @@ def main() -> int:
     for name, check in checks.items():
         try:
             found = check()
+        except NotReady as error:
+            # A pull request may change what production serves: only the scheduled and manual runs must have it
+            print(f"::{'error' if arguments.open_issues else 'warning'}::{name}: {error}")
+            failed = failed or arguments.open_issues
+            continue
         except Exception as error:  # noqa: BLE001 - report every source, then fail
             print(f"::error::{name}: {error!r}")
             failed = True
