@@ -1557,6 +1557,7 @@ class PublicAndAdminApiITests {
             .andExpect(jsonPath("$.auction.species[0].monthlyQuantitiesTonnes[11]").value(12.0))
             .andExpect(jsonPath("$.auction.seasonYears.from").value(2023))
             .andExpect(jsonPath("$.auction.seasonYears.to").value(2024))
+        mockMvc.perform(get("/v1/ports/data-quality")).andExpect(jsonPath("$.seasonsLastYear").value(2024))
         // Without Global Fishing Watch token, no fishing activity map nor search of home ports
         mockMvc.perform(get("/v1/ports/fishing-effort")).andExpect(jsonPath("$.isEnabled").value(false))
         mockMvc.perform(get("/v1/ports/fishing-effort/2/1/1.png")).andExpect(status().isNotFound)

@@ -50,6 +50,7 @@ class PortsController(
                 fromRegistration = coverage.fromRegistration,
                 lastUpdate = getPorts.lastUpdate(),
                 registerImportedOn = coverage.registerImportedOn,
+                seasonsLastYear = getPorts.seasonYears()?.last,
             ),
         )
     }
@@ -137,4 +138,9 @@ data class DataQualityDataOutput(
     val lastUpdate: LocalDate?,
     /** Day of the last import of the EU fleet register for the French vessels, watched by the Reference data workflow */
     val registerImportedOn: LocalDate?,
+    /**
+     * The last complete year of the monthly sales of the auctions, their seasons, watched by the Reference data
+     * workflow; null before their first import
+     */
+    val seasonsLastYear: Int?,
 )

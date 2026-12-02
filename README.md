@@ -210,8 +210,8 @@ Each species shows the status of its stocks, from Ifremer's yearly "Bilan … du
 (`backend/src/main/resources/ifremer/stock-status.csv`), and the EU TACs with France's quotas, from the Council's
 regulation fixing the fishing opportunities and its amendments (`backend/src/main/resources/eu/fishing-opportunities.csv`).
 Both are copied by hand: their headers say where from. Every Monday, the "Reference data" workflow
-(`.github/scripts/check_reference_data.py`) looks for a new edition of the three sources (EU Publications Office,
-Ifremer's Archimer, FranceAgriMer's files) and opens an issue labelled `reference-data` with the steps to follow; close
+(`.github/scripts/check_reference_data.py`) looks for a new edition of the sources (EU Publications Office,
+Ifremer's Archimer, FranceAgriMer's files and its monthly series, a new complete year) and opens an issue labelled `reference-data` with the steps to follow; close
 it once the data is updated. An act of the EU that was reviewed, even when it changes none of the TACs shown, goes in the
 `# checked:` line of the CSV. `ReferenceDataFreshnessUTests` fails the build once a file is a year behind.
 

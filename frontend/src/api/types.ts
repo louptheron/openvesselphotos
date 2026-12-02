@@ -538,6 +538,8 @@ export type PortsDataQuality = {
   /** Day of the last import of the EU fleet register for the French vessels, e.g. 2026-11-20 */
   registerImportedOn: string | null
   registerVessels: number
+  /** The last complete year of the monthly sales of the auctions, their seasons; null before their first import */
+  seasonsLastYear?: number | null
   /** From 0 to 1; null without register */
   share: number | null
   withHomePort: number
