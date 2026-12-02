@@ -1,7 +1,9 @@
 name: Reference data
 
 # The EU TACs, the Ifremer stock statuses and FranceAgriMer's auction sales are copied or imported by hand once a year,
-# and the TACs are amended during the year: open an issue when a new edition is published.
+# and the TACs are amended during the year: open an issue when a new edition is published. The EU fleet register changes
+# every working day: open an issue when enough French vessels entered or left the fleet since the last import, or when
+# that import is old. Its API key, public in the register's search page, is the secret FLEET_REGISTER_API_KEY.
 on:
   schedule:
     # Every Monday
@@ -36,10 +38,13 @@ jobs:
 
       - name: Look for new editions
         if: github.event_name == 'pull_request'
+        env:
+          FLEET_REGISTER_API_KEY: ${{ secrets.FLEET_REGISTER_API_KEY }}
         run: python3 .github/scripts/check_reference_data.py
 
       - name: Look for new editions and open issues
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          FLEET_REGISTER_API_KEY: ${{ secrets.FLEET_REGISTER_API_KEY }}
         run: python3 .github/scripts/check_reference_data.py --open-issues

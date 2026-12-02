@@ -525,6 +525,8 @@ export type PortsDataQuality = {
   fromRegistration: number
   /** e.g. 2026-11-20 */
   lastUpdate: string | null
+  /** Day of the last import of the EU fleet register for the French vessels, e.g. 2026-11-20 */
+  registerImportedOn: string | null
   registerVessels: number
   /** From 0 to 1; null without register */
   share: number | null

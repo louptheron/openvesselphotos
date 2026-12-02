@@ -92,8 +92,8 @@ Vessels can exist before their first photo: their page then invites visitors to 
 (`/sitemap.xml` is an index of `sitemap-vessels-N.xml` files of 10,000 vessels). Import them from the "Import vessels"
 section of `/admin`:
 
-- an export of the [EU fleet register](https://webgate.ec.europa.eu/fleet-europa/search_en) (CSV, current fleet of a
-  country; columns `CFR`, `MMSI`, `Name of Vessel`, `External Marking`, `Place of Registration Name`, or `Vessel Name`,
+- an export of the [EU fleet register](https://vessel-register.oceans-and-fisheries.ec.europa.eu/search-vessel) (CSV, current fleet of a
+  country, "Export Data" → "Latest Event (All Data)", behind a CAPTCHA; columns `CFR`, `MMSI`, `Name of Vessel`, `External Marking`, `Place of Registration Name`, or `Vessel Name`,
   `Ext. Marking`, `Port Name` in older exports), or
 - a CSV with the columns `cfr`, `mmsi`, `name`, `registration` (hull marking, e.g. `LO 752221`), `port`.
 
@@ -101,7 +101,14 @@ Existing vessels are never overwritten: only their missing name, registration an
 be run again. The register's technical data (vessel type, year built, length, main engine power, gross tonnage, main
 and other gears as FAO codes, radio call sign) is the exception: a newer export replaces it, and vessel pages show it. Rows without a valid CFR or MMSI are skipped and reported. Vessels whose last event in the register is a
 retirement (`RET`), a destruction (`DES`) or an export (`EXP`) are no longer in the fleet and are not imported: use the
-"Latest" export (one line per vessel), not "Full History".
+"Latest Event" export (one line per vessel), not "Full History".
+
+The register changes every working day. The weekly "Reference data" workflow reads the latest events of the French
+vessels from the API behind the register's search page and opens an issue (label `reference-data`) when at least 20
+vessels entered or left the fleet since the last import shown in production (`registerImportedOn` of
+`/v1/ports/data-quality`), or when that import is 90 days old. It needs the repository secret `FLEET_REGISTER_API_KEY`:
+the `x-api-key` header of the `graphql` requests of the search page (browser developer tools), to replace when it
+expires.
 
 ### Imported photos
 

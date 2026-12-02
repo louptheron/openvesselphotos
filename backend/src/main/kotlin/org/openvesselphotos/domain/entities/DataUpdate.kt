@@ -40,6 +40,8 @@ data class HomePortCoverage(
     val fromRegistration: Int = 0,
     /** Home ports from the port of most of their returns to port */
     val fromPortReturns: Int = 0,
+    /** Day of the last import of the EU fleet register that gave a French vessel its technical data */
+    val registerImportedOn: LocalDate? = null,
 ) {
     /** From 0 to 1; null without register */
     val share: Double? get() = if (registerVessels > 0) withHomePort.toDouble() / registerVessels else null

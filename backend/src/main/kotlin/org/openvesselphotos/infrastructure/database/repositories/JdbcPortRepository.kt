@@ -182,7 +182,8 @@ class JdbcPortRepository(
 
         return jdbcTemplate.queryForObject(
             """
-            SELECT count(*) AS register_vessels, count(h.cfr) AS with_home_port
+            SELECT count(*) AS register_vessels, count(h.cfr) AS with_home_port,
+                max(v.register_imported_on) AS register_imported_on
             FROM vessels v LEFT JOIN vessel_home_ports h ON h.cfr = v.cfr
             WHERE v.cfr LIKE 'FRA%'
             """.trimIndent(),
@@ -194,6 +195,7 @@ class JdbcPortRepository(
                 fromPortVisits = bySource[HomePortSource.GFW.name] ?: 0,
                 fromRegistration = bySource[HomePortSource.REGISTER.name] ?: 0,
                 fromPortReturns = bySource[HomePortSource.RETURNS.name] ?: 0,
+                registerImportedOn = row.getDate("register_imported_on")?.toLocalDate(),
             )
         }!!
     }

@@ -25,7 +25,7 @@ export function VesselImport() {
     <Section>
       <Muted>
         {t.admin.importText1}{' '}
-        <a href="https://webgate.ec.europa.eu/fleet-europa/search_en" rel="noreferrer" target="_blank">
+        <a href="https://vessel-register.oceans-and-fisheries.ec.europa.eu/search-vessel" rel="noreferrer" target="_blank">
           {t.admin.importRegister}
         </a>{' '}
         {t.admin.importText2}
