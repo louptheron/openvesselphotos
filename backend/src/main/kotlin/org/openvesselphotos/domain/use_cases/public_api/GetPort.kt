@@ -1,11 +1,13 @@
 package org.openvesselphotos.domain.use_cases.public_api
 
 import org.openvesselphotos.config.UseCase
+import org.openvesselphotos.domain.entities.AuctionSeasons
 import org.openvesselphotos.domain.entities.FishingRegion
 import org.openvesselphotos.domain.entities.Port
 import org.openvesselphotos.domain.entities.PortAuction
 import org.openvesselphotos.domain.entities.PortDetails
 import org.openvesselphotos.domain.entities.PortVessel
+import org.openvesselphotos.domain.entities.SeasonScope
 import org.openvesselphotos.domain.exceptions.BackendUsageErrorCode
 import org.openvesselphotos.domain.exceptions.BackendUsageException
 import org.openvesselphotos.domain.repositories.AuctionSalesRepository
@@ -47,29 +49,33 @@ class GetPort(
     }
 
     /**
-     * The auction of the port, with the seasons of the species sold there in its last year, and the status of the
-     * stocks they are landed from and the TACs they are fished under in the waters of the port
+     * The auction of the port, with the seasons of the species sold there in its last year (at the auction, or in France
+     * for the species it sells too little of), the status of the stocks they are landed from and the TACs they are
+     * fished under in the waters of the port
      */
     private fun findAuction(port: Port): PortAuction? {
         val sales = auctionSalesRepository.findByPort(port.locode)
         val auction = sales.firstOrNull()?.auction ?: return null
         val auctionSales = sales.filter { it.auction == auction }
         val year = auctionSales.maxOf { it.year }
+        val species = auctionSales.filter { it.year == year }.mapNotNull { it.species }
         // The two sheets of the workbook do not write the names the same way, e.g. "Rouget-Barbet" and "Rouget-barbet"
-        val monthlySalesByName =
+        val franceSalesByName =
             auctionSalesRepository.findMonthlySales(year).groupBy { ImportAuctionSales.normalize(it.species) }
-        val monthlySales =
-            auctionSales
-                .filter { it.year == year }
-                .mapNotNull { it.species }
-                .mapNotNull { species ->
-                    monthlySalesByName[ImportAuctionSales.normalize(species)]?.let { species to it }
-                }.toMap()
+        val franceSales =
+            species
+                .mapNotNull { name -> franceSalesByName[ImportAuctionSales.normalize(name)]?.let { name to it } }
+                .toMap()
+        val auctionMonthlySales = auctionSalesRepository.findMonthlyByPort(port.locode)
+        val seasons = AuctionSeasons.of(species, auctionMonthlySales, franceSales)
+        val seasonYears =
+            AuctionSeasons
+                .averagedYears(auctionMonthlySales)
+                .takeIf { seasons.values.any { it.scope == SeasonScope.AUCTION } }
 
         val stockAssessment = stockAssessmentRepository.find()
         val fishingOpportunities = fishingOpportunityRepository.find()
         val region = FishingRegion.ofPort(port.latitude, port.longitude)
-        val species = auctionSales.filter { it.year == year }.mapNotNull { it.species }
         val stocks =
             region?.let {
                 species
@@ -94,7 +100,8 @@ class GetPort(
             auction,
             year,
             auctionSales,
-            monthlySales,
+            seasons,
+            seasonYears,
             stocks,
             stockAssessment,
             quotas,

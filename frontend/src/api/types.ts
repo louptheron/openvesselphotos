@@ -423,6 +423,8 @@ export type PortAuction = {
   quantityTonnes: number
   /** The main species sold, by value */
   species: AuctionSpecies[]
+  /** The years the seasons at the auction are averaged over; null when no species has one (missing from older responses) */
+  seasonYears?: { from: number; to: number } | null
   /** The Council regulation, the source of the TACs of the species; null when none has one */
   fishingOpportunities: FishingOpportunities | null
   /** Ifremer's assessment, the source of the stock statuses of the species; null when none has one */
@@ -477,7 +479,10 @@ export type FishStock = {
 }
 
 export type AuctionSpecies = {
-  /** Its sales in all French auctions by month, from January: its season */
+  /**
+   * Its sales by month, from January: its season, at the auction (an average year of PortAuction.seasonYears) or in
+   * all French auctions, as seasonScope says
+   */
   monthlyQuantitiesTonnes: number[] | null
   name: string
   previousQuantityTonnes: number | null
@@ -485,10 +490,15 @@ export type AuctionSpecies = {
   quantityTonnes: number
   /** The TACs it is fished under in the waters of the port, France's largest quota first; null when it has none */
   quotas: FishingOpportunity[] | null
+  /** Where its season comes from (missing from older responses) */
+  seasonScope?: SeasonScope | null
   /** The status of the stocks it is landed from in the waters of the port (Ifremer); null when not assessed */
   stockStatus: StockStatus | null
   valueThousandEuros: number
 }
+
+/** AUCTION: its sales at the auction; FRANCE: in all French auctions, when it sells too little at the auction */
+export type SeasonScope = 'AUCTION' | 'FRANCE'
 
 export type HomePortImportResult = {
   errors: string[]

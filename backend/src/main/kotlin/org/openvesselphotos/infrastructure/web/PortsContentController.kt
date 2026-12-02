@@ -1,5 +1,6 @@
 package org.openvesselphotos.infrastructure.web
 
+import org.openvesselphotos.domain.entities.AuctionSeasons
 import org.openvesselphotos.domain.entities.SpeciesQuotas
 import org.openvesselphotos.domain.entities.SpeciesSales
 import org.openvesselphotos.domain.entities.SpeciesStocks
@@ -271,6 +272,7 @@ class PortsContentController(
     fun methodology(): ResponseEntity<String> {
         val updatedOn = getPorts.lastUpdate()
         val auctionYear = getPorts.execute().mapNotNull { it.auction?.year }.maxOrNull()
+        val seasonYears = getPorts.seasonYears()
         val stockAssessment = getSpecies.stockAssessment()
         val fishingOpportunities = getSpecies.fishingOpportunities()
         val gearItems =
@@ -327,6 +329,22 @@ class PortsContentController(
                         (auctionYear?.let { ". Les chiffres affichés sont ceux de $it" } ?: "") +
                         ". Le prix moyen est simplement la valeur divisée par la quantité. Seules les ventes en " +
                         "criée y figurent, sans la vente directe ni le poisson débarqué à l’étranger.</p>" +
+                        """<h2 id="saisons">Les saisons</h2>""" +
+                        "<p>La saison de chaque espèce, la bande des douze mois, vient de la " +
+                        """<a href="${PortsSeo.FRANCE_AGRIMER_MONTHLY_URL}">série mensuelle par espèce</a> que """ +
+                        "FranceAgriMer publie sur VISIONet : les ventes de chaque espèce dans chaque criée, mois par " +
+                        "mois. Pour chaque criée, nous faisons la moyenne des années complètes" +
+                        (seasonYears?.let { " (${it.first} à ${it.last})" } ?: "") +
+                        ". Une même saison peut donc différer d’une criée à l’autre : la seiche ou la sardine ne se " +
+                        "vendent pas aux mêmes mois en Manche et dans le golfe de Gascogne.</p>" +
+                        "<p>Quand une espèce se vend trop peu dans une criée (moins de " +
+                        "${AuctionSeasons.MIN_YEARLY_TONNES.toInt()} tonnes par an en moyenne), ses ventes mois par " +
+                        "mois ne dessinent pas de saison : nous montrons alors, en gris, sa saison dans toutes les " +
+                        "criées françaises, d’après le bilan annuel. La série nomme les espèces plus finement que le " +
+                        "bilan : la baudroie rousse et la baudroie commune y sont comptées dans les baudroies, mais " +
+                        "la sole-perdrix ou le merlan bleu (poutassou) ne le sont pas dans la sole ou le merlan. " +
+                        "Une espèce est « de saison » quand elle se vend, ce mois-ci, plus que sa moyenne " +
+                        "mensuelle.</p>" +
                         """<h2 id="stocks">L’état des stocks</h2>""" +
                         "<p>Un stock est la population d’une espèce dans une zone de pêche : la sole de la Manche " +
                         "Est n’est pas celle du golfe de Gascogne. L’état de chaque stock vient du " +
@@ -362,7 +380,8 @@ class PortsContentController(
                         "Chaque photo est créditée à son auteur et publiée sous sa licence.</p>" +
                         "<h2>Mises à jour</h2>" +
                         "<p>Les ports d’attache sont recalculés à chaque nouvel import de positions. Les ventes des " +
-                        "criées sont mises à jour quand FranceAgriMer publie ses chiffres de l’année. Toutes les " +
+                        "criées sont mises à jour quand FranceAgriMer publie ses chiffres de l’année, et leurs " +
+                        "saisons quand sa série mensuelle compte une nouvelle année complète. Toutes les " +
                         """mises à jour sont datées dans l’<a href="${PortsSeo.CHANGELOG_PATH}">historique</a>.</p>""" +
                         "<h2>Télécharger les données</h2><ul>" +
                         """<li><a href="${PortsSeo.PORTS_CSV_PATH}">Les ports et leur flotte</a> (CSV)</li>""" +

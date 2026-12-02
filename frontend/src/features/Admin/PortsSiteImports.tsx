@@ -3,6 +3,7 @@ import styled from 'styled-components'
 
 import {
   getErrorMessage,
+  useImportAuctionMonthlySalesMutation,
   useImportAuctionSalesMutation,
   useImportHomePortsFromPortReturnsMutation,
   useImportHomePortsMutation,
@@ -130,6 +131,25 @@ export function AuctionSalesImport() {
       />
       {auctionSales.error && <ErrorMessage>{getErrorMessage(auctionSales.error, t)}</ErrorMessage>}
       {auctionSales.data && <SuccessMessage>{t.admin.auctionSalesResult(auctionSales.data)}</SuccessMessage>}
+    </Section>
+  )
+}
+
+/** The seasons of the fish auctions, from FranceAgriMer's VISIONet monthly series: replaces all the monthly sales */
+export function AuctionMonthlySalesImport() {
+  const { t } = useTranslation()
+  const [importAuctionMonthlySales, monthlySales] = useImportAuctionMonthlySalesMutation()
+
+  return (
+    <Section>
+      <FileForm
+        id="auction-monthly-sales-file"
+        isLoading={monthlySales.isLoading}
+        label={t.admin.auctionMonthlySalesFile}
+        onSubmit={importAuctionMonthlySales}
+      />
+      {monthlySales.error && <ErrorMessage>{getErrorMessage(monthlySales.error, t)}</ErrorMessage>}
+      {monthlySales.data && <SuccessMessage>{t.admin.auctionMonthlySalesResult(monthlySales.data)}</SuccessMessage>}
     </Section>
   )
 }

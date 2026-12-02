@@ -13,6 +13,7 @@ enum class DataSource(
     HOME_PORTS_PORT_RETURNS("Ports d’attache, retours au port"),
     HOME_PORTS_CORRECTIONS("Ports d’attache, corrections des visiteurs"),
     AUCTION_SALES("Ventes des criées, FranceAgriMer"),
+    AUCTION_MONTHLY_SALES("Saisons des criées, FranceAgriMer"),
     FLEET_REGISTER("Registre de la flotte de l’UE"),
     PORT_POSITIONS("Positions des ports"),
     VESSEL_OWNERS("Armateurs"),

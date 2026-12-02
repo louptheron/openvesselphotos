@@ -32,6 +32,7 @@ import { HomePortsFromRegistration } from './HomePortsFromRegistration'
 import { PhotoImport } from './PhotoImport'
 import { PhotoNotes } from './PhotoNotes'
 import {
+  AuctionMonthlySalesImport,
   AuctionSalesImport,
   HomePortsFromPortReturnsImport,
   HomePortsImport,
@@ -70,6 +71,7 @@ export function AdminPage() {
     queue.apiKeyRequests.length
   const content: Record<AdminSectionId, { body: ReactNode; description?: ReactNode }> = {
     auctionSales: { body: <AuctionSalesImport />, description: t.admin.auctionSalesHelp },
+    auctionMonthlySales: { body: <AuctionMonthlySalesImport />, description: t.admin.auctionMonthlySalesHelp },
     fishingGrounds: { body: <FishingActivitySync />, description: t.admin.fishingActivityText },
     homePorts: { body: <HomePortsImport />, description: t.admin.homePortsText },
     homePortsCheck: { body: <HomePortsCheck />, description: t.admin.homePortsCheckText },

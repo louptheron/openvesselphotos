@@ -1,5 +1,6 @@
 package org.openvesselphotos.infrastructure.database.repositories
 
+import org.openvesselphotos.domain.entities.AuctionMonthlySales
 import org.openvesselphotos.domain.entities.AuctionSpeciesSales
 import org.openvesselphotos.domain.entities.AuctionTotal
 import org.openvesselphotos.domain.entities.SpeciesMonthlySales
@@ -101,4 +102,40 @@ class JdbcAuctionSalesRepository(
                 valueThousandEuros = row.getDouble("value_keur"),
             )
         }
+
+    override fun replaceAllMonthly(
+        sales: List<AuctionMonthlySales>,
+        portByAuction: Map<String, String>,
+    ) {
+        jdbcTemplate.update("DELETE FROM auction_monthly_sales")
+        jdbcTemplate.batchUpdate(
+            """
+            INSERT INTO auction_monthly_sales (auction, port_locode, species, year, month, quantity_t)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+            sales.map {
+                arrayOf<Any?>(it.auction, portByAuction[it.auction], it.species, it.year, it.month, it.quantityTonnes)
+            },
+        )
+    }
+
+    override fun findCompleteMonthlyYears(): List<Int> =
+        jdbcTemplate.query(
+            "SELECT year FROM auction_monthly_sales GROUP BY year HAVING count(DISTINCT month) = 12 ORDER BY year",
+        ) { row, _ -> row.getInt("year") }
+
+    override fun findMonthlyByPort(locode: String): List<AuctionMonthlySales> =
+        jdbcTemplate.query(
+            "SELECT * FROM auction_monthly_sales WHERE port_locode = ? ORDER BY species, year, month",
+            { row, _ ->
+                AuctionMonthlySales(
+                    auction = row.getString("auction"),
+                    species = row.getString("species"),
+                    year = row.getInt("year"),
+                    month = row.getInt("month"),
+                    quantityTonnes = row.getDouble("quantity_t"),
+                )
+            },
+            locode,
+        )
 }

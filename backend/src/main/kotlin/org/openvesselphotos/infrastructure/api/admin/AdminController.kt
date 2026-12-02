@@ -7,6 +7,7 @@ import org.openvesselphotos.domain.fishing_activity.HomePortCheck
 import org.openvesselphotos.domain.fishing_activity.HomePortCheckResult
 import org.openvesselphotos.domain.use_cases.admin.ApproveApiKeyRequest
 import org.openvesselphotos.domain.use_cases.admin.ApprovePhoto
+import org.openvesselphotos.domain.use_cases.admin.AuctionMonthlySalesImportResult
 import org.openvesselphotos.domain.use_cases.admin.AuctionSalesImportResult
 import org.openvesselphotos.domain.use_cases.admin.CheckHomePorts
 import org.openvesselphotos.domain.use_cases.admin.FindHomePortsFromPortVisits
@@ -20,6 +21,7 @@ import org.openvesselphotos.domain.use_cases.admin.HomePortImportResult
 import org.openvesselphotos.domain.use_cases.admin.HomePortsCheckStatus
 import org.openvesselphotos.domain.use_cases.admin.HomePortsFromPortVisitsStatus
 import org.openvesselphotos.domain.use_cases.admin.HomePortsFromRegistrationResult
+import org.openvesselphotos.domain.use_cases.admin.ImportAuctionMonthlySales
 import org.openvesselphotos.domain.use_cases.admin.ImportAuctionSales
 import org.openvesselphotos.domain.use_cases.admin.ImportHomePorts
 import org.openvesselphotos.domain.use_cases.admin.ImportHomePortsFromPortReturns
@@ -91,6 +93,7 @@ class AdminController(
     private val importPortPositions: ImportPortPositions,
     private val importVesselOwners: ImportVesselOwners,
     private val importAuctionSales: ImportAuctionSales,
+    private val importAuctionMonthlySales: ImportAuctionMonthlySales,
     private val findHomePortsFromPortVisits: FindHomePortsFromPortVisits,
     private val findHomePortsFromRegistration: FindHomePortsFromRegistration,
     private val checkHomePorts: CheckHomePorts,
@@ -344,6 +347,16 @@ class AdminController(
     fun importAuctionSalesFromWorkbook(
         @RequestPart file: MultipartFile,
     ): AuctionSalesImportResult = importAuctionSales.execute(AuctionSalesWorkbookParser.parse(file.bytes))
+
+    /**
+     * Replaces the monthly sales of the fish auctions, the seasons shown on the ports site, with FranceAgriMer's VISIONet
+     * series "Série mensuelle par espèce" (SCR-MER-mensuel-Axx-yy.csv), as published.
+     */
+    @PostMapping("/ports/auction-monthly-sales/import", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun importAuctionMonthlySalesFromCsv(
+        @RequestPart file: MultipartFile,
+    ): AuctionMonthlySalesImportResult =
+        importAuctionMonthlySales.execute(AuctionMonthlySalesCsvParser.parse(file.bytes))
 
     /** Replaces the owners (armements) of the vessels, shown on the ports site, from a CSV file. */
     @PostMapping("/ports/owners/import", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])

@@ -491,6 +491,7 @@ export const en = {
     contents: 'Contents',
     sections: {
       auctionSales: 'Auction sales',
+      auctionMonthlySales: 'Auction seasons',
       fishingGrounds: 'Fishing grounds of the ports',
       homePorts: 'Home ports (file)',
       homePortsFromPortReturns: 'Home ports from returns to port',
@@ -746,6 +747,20 @@ export const en = {
       seasonalSpecies: number
     }) =>
       `${r.year}: ${r.auctions} auctions, ${r.matched.length} matched to a port, ${r.seasonalSpecies} species with seasons.${
+        r.unmatched.length > 0 ? ` No port for: ${r.unmatched.join(', ')}.` : ''
+      }`,
+    auctionMonthlySalesFile: 'Monthly sales by auction',
+    auctionMonthlySalesHelp:
+      'FranceAgriMer’s VISIONet series “Série mensuelle par espèce” (SCR-MER-mensuel-Axx-yy.csv, on data.gouv.fr), as downloaded: it replaces all the monthly sales, the seasons of each auction. Import the auction sales first.',
+    auctionMonthlySalesResult: (r: {
+      from: string
+      to: string
+      auctions: number
+      matched: string[]
+      unmatched: string[]
+      species: number
+    }) =>
+      `${r.from} to ${r.to}: ${r.auctions} auctions, ${r.matched.length} matched to a port, ${r.species} species.${
         r.unmatched.length > 0 ? ` No port for: ${r.unmatched.join(', ')}.` : ''
       }`,
     homePortsResult: (r: { read: number; imported: number; ports: number; withoutPort: number; skipped: number }) =>
