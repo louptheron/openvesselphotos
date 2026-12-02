@@ -189,6 +189,13 @@ export const api = createApi({
       invalidatesTags: ['Ports'],
       query: form => ({ body: form, method: 'POST', url: '/admin/ports/auction-sales/import' })
     }),
+    importAuctionMonthlySales: builder.mutation<
+      { auctions: number; from: string; matched: string[]; species: number; to: string; unmatched: string[] },
+      FormData
+    >({
+      invalidatesTags: ['Ports'],
+      query: form => ({ body: form, method: 'POST', url: '/admin/ports/auction-monthly-sales/import' })
+    }),
     importVesselOwners: builder.mutation<
       { errors: string[]; imported: number; read: number; skipped: number },
       FormData
@@ -279,6 +286,7 @@ export const {
   useGetVesselQuery,
   useGetVesselsPageQuery,
   useGetWikidataImportQuery,
+  useImportAuctionMonthlySalesMutation,
   useImportAuctionSalesMutation,
   useImportHomePortsFromPortReturnsMutation,
   useImportHomePortsMutation,

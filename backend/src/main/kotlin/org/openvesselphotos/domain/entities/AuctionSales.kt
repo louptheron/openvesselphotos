@@ -24,6 +24,34 @@ data class SpeciesMonthlySales(
     val quantityTonnes: Double,
 )
 
+/**
+ * Sales of a species at a fish auction in a month (1 to 12), from FranceAgriMer's VISIONet monthly series: the species
+ * is named as in the series (e.g. "BAR COMMUN OU EUROPEEN"), more finely than in the yearly workbook
+ */
+data class AuctionMonthlySales(
+    val auction: String,
+    val species: String,
+    val year: Int,
+    val month: Int,
+    val quantityTonnes: Double,
+)
+
+/** Where the season of a species comes from */
+enum class SeasonScope {
+    /** Its sales at the auction of the port */
+    AUCTION,
+
+    /** Its sales in all French auctions, when it sells too little at the auction for a season of its own */
+    FRANCE,
+}
+
+/** The season of a species: its sales by month, from January */
+data class Season(
+    /** 12 quantities, in tonnes: an average year at the auction, or the last year in France */
+    val monthlyQuantitiesTonnes: List<Double>,
+    val scope: SeasonScope,
+)
+
 /** The content of FranceAgriMer's yearly workbook "Ventes déclarées en halles à marée" */
 data class AuctionSalesData(
     val sales: List<AuctionSpeciesSales>,
@@ -35,8 +63,10 @@ data class PortAuction(
     val name: String,
     val year: Int,
     val sales: List<AuctionSpeciesSales>,
-    /** Sales of each species in France by month of [year], when known */
-    val monthlySales: Map<String, List<SpeciesMonthlySales>>,
+    /** The season of each species, by name as sold, when known: at the auction, or else in France */
+    val seasons: Map<String, Season>,
+    /** The years the seasons at the auction are averaged over, e.g. 2020..2024; null when none is */
+    val seasonYears: IntRange? = null,
     /** The stocks each species is landed from in the waters of the port, by name as sold, when Ifremer assesses them */
     val stocks: Map<String, SpeciesStocks> = emptyMap(),
     /** Ifremer's assessment, to credit it */

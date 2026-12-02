@@ -197,12 +197,21 @@ criée": it replaces all the sales (`AuctionSalesWorkbookParser`, which finds it
 its macros). Each auction is matched to a port by its name; auctions named after their town or island are listed in
 `ImportAuctionSales.ALIASES`, and the import reports the auctions left without a port.
 
+The seasons of the species (the 12-month strips) come from FranceAgriMer's VISIONet series "Série mensuelle par
+espèce" (`SCR-MER-mensuel-Axx-yy.csv`, linked from [data.gouv.fr](https://www.data.gouv.fr/datasets/serie-mensuelle-par-espece-produits-de-la-mer/)):
+the sales of each species at each auction, month by month. Upload it as downloaded in `/admin` → "Saisons des criées",
+after the workbook: it replaces all the monthly sales (`AuctionMonthlySalesCsvParser`). Each auction shows the average of
+the complete years of the series; a species sold less than 10 t a year there shows its season in all French auctions
+(from the workbook), in grey. The series names the species more finely than the workbook (`AuctionSeasons.match`): a
+species of the series belongs to the workbook species its name starts with, except the ones of
+`AuctionSeasons.DISTINCT_SPECIES` (e.g. the sole-perdrix is not a sole).
+
 Each species shows the status of its stocks, from Ifremer's yearly "Bilan … du statut des ressources halieutiques"
 (`backend/src/main/resources/ifremer/stock-status.csv`), and the EU TACs with France's quotas, from the Council's
 regulation fixing the fishing opportunities and its amendments (`backend/src/main/resources/eu/fishing-opportunities.csv`).
 Both are copied by hand: their headers say where from. Every Monday, the "Reference data" workflow
-(`.github/scripts/check_reference_data.py`) looks for a new edition of the three sources (EU Publications Office,
-Ifremer's Archimer, FranceAgriMer's files) and opens an issue labelled `reference-data` with the steps to follow; close
+(`.github/scripts/check_reference_data.py`) looks for a new edition of the sources (EU Publications Office,
+Ifremer's Archimer, FranceAgriMer's files and its monthly series, a new complete year) and opens an issue labelled `reference-data` with the steps to follow; close
 it once the data is updated. An act of the EU that was reviewed, even when it changes none of the TACs shown, goes in the
 `# checked:` line of the CSV. `ReferenceDataFreshnessUTests` fails the build once a file is a year behind.
 

@@ -8,12 +8,39 @@ import { STOCK_STYLES } from './stockStatus'
 import { formatNumber } from './texts'
 
 const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_NAMES = [
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre'
+]
 const CURRENT_MONTH = new Date().getMonth()
 const FRANCE_AGRIMER_URL = 'https://www.franceagrimer.fr'
 
+/** "2020–2024" */
+function formatYears({ from, to }: { from: number; to: number }) {
+  return from === to ? `${from}` : `${from}–${to}`
+}
+
+/** "12 t", "0,4 t": the small quantities of an auction with a decimal */
+function formatMonthTonnes(value: number) {
+  return value > 0 && value < 10
+    ? `${value.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} t`
+    : `${formatNumber(Math.round(value))} t`
+}
+
 /**
  * What the fish auction of the port sells, and when: FranceAgriMer's yearly figures of the sales declared at the
- * auctions (halles à marée), with the season of each species in all French auctions.
+ * auctions (halles à marée), with the season of each species at the auction (its monthly sales, averaged over the
+ * years), or in all French auctions, in grey, for the species it sells too little of.
  */
 export function AuctionSales({ auction, isFloating = false }: { auction: PortAuction; isFloating?: boolean }) {
   const [isFolded, setIsFolded] = useState(false)
@@ -22,6 +49,19 @@ export function AuctionSales({ auction, isFloating = false }: { auction: PortAuc
       ? auction.quantityTonnes / auction.previousQuantityTonnes - 1
       : undefined
   const maxQuantity = Math.max(1, ...auction.species.map(species => species.quantityTonnes))
+  const seasonYears = auction.seasonYears ? formatYears(auction.seasonYears) : undefined
+  const hasFranceSeasons = auction.species.some(
+    species => species.monthlyQuantitiesTonnes && species.seasonScope !== 'AUCTION'
+  )
+  const seasonsLegend = [
+    seasonYears
+      ? `Ventes par mois à la criée (moyenne ${seasonYears}).`
+      : 'Ventes par mois dans toutes les criées françaises.',
+    seasonYears && hasFranceSeasons ? 'En gris : dans toutes les criées françaises.' : '',
+    'Encadré : le mois en cours.'
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <Card $isFloating={isFloating} aria-label={`Criée ${of(auction.name)}`}>
@@ -78,7 +118,7 @@ export function AuctionSales({ auction, isFloating = false }: { auction: PortAuc
           <Subtitle>
             <span>Principales espèces</span>
             {/* The legend of the season strips: a tooltip says what the orange month is (recognition, not recall) */}
-            <Months aria-hidden title="Ventes par mois dans toutes les criées françaises. Encadré : le mois en cours.">
+            <Months aria-hidden title={seasonsLegend}>
               {MONTH_INITIALS.map((initial, index) => (
                 <i data-current={index === CURRENT_MONTH} key={index}>
                   {initial}
@@ -89,6 +129,7 @@ export function AuctionSales({ auction, isFloating = false }: { auction: PortAuc
           <SpeciesList>
             {auction.species.map(species => (
               <SpeciesRow
+                auctionName={auction.name}
                 key={species.name}
                 maxQuantity={maxQuantity}
                 quotaYear={auction.fishingOpportunities?.year}
@@ -100,12 +141,20 @@ export function AuctionSales({ auction, isFloating = false }: { auction: PortAuc
       )}
       {!isFolded && (
         <Note>
-          Ventes déclarées à la criée en {auction.year}, y compris par des navires d’autres ports. Saisons : ventes
-          mensuelles dans toutes les criées françaises. Source :{' '}
+          Ventes déclarées à la criée en {auction.year}, y compris par des navires d’autres ports.{' '}
+          {seasonYears ? (
+            <>
+              Saisons : ventes mensuelles à la criée, moyenne {seasonYears}
+              {hasFranceSeasons && <>, ou en gris dans toutes les criées françaises quand elles y sont trop faibles</>}.
+            </>
+          ) : (
+            <>Saisons : ventes mensuelles dans toutes les criées françaises.</>
+          )}{' '}
+          Source :{' '}
           <a href={FRANCE_AGRIMER_URL} rel="noopener" target="_blank">
             FranceAgriMer
-          </a>
-          .
+          </a>{' '}
+          (<a href="/methodologie#saisons">méthodologie</a>).
           {auction.stockAssessment && (
             <>
               {' '}
@@ -134,10 +183,12 @@ export function AuctionSales({ auction, isFloating = false }: { auction: PortAuc
 }
 
 function SpeciesRow({
+  auctionName,
   maxQuantity,
   quotaYear,
   species
 }: {
+  auctionName: string
   maxQuantity: number
   quotaYear: number | undefined
   species: AuctionSpecies
@@ -146,12 +197,14 @@ function SpeciesRow({
   const maxMonth = months ? Math.max(...months) : 0
   const averageMonth = months ? months.reduce((sum, value) => sum + value, 0) / 12 : 0
   const isInSeason = months !== null && maxMonth > 0 && (months[CURRENT_MONTH] ?? 0) >= averageMonth
+  const isAtAuction = species.seasonScope === 'AUCTION'
+  const where = isAtAuction ? `à la criée ${of(auctionName)}` : 'en France'
 
   return (
     <SpeciesItem>
       <SpeciesName>
         {capitalize(species.name)}
-        {isInSeason && <InSeason title="Plus vendue que la moyenne ce mois-ci">de saison</InSeason>}
+        {isInSeason && <InSeason title={`Plus vendue ${where} ce mois-ci qu’en moyenne`}>de saison</InSeason>}
       </SpeciesName>
       <StockCell>{species.stockStatus && <StockBadge stockStatus={species.stockStatus} />}</StockCell>
       <Quantity>
@@ -162,13 +215,13 @@ function SpeciesRow({
         {species.priceEurosPerKg !== null && <small>{formatPrice(species.priceEurosPerKg)}</small>}
       </Quantity>
       {months ? (
-        <Season aria-label={`Saison : ventes de ${species.name} par mois en France`}>
+        <Season $isAtAuction={isAtAuction} aria-label={`Saison : ventes de ${species.name} par mois ${where}`}>
           {months.map((value, index) => (
             <i
               data-current={index === CURRENT_MONTH}
               key={index}
               style={{ opacity: maxMonth > 0 ? 0.12 + (value / maxMonth) * 0.88 : 0.12 }}
-              title={`${MONTH_INITIALS[index]} : ${formatNumber(Math.round(value))} t en France`}
+              title={`${MONTH_NAMES[index]} : ${formatMonthTonnes(value)} ${isAtAuction ? 'en moyenne à la criée' : 'en France'}`}
             />
           ))}
         </Season>
@@ -480,8 +533,8 @@ const Quantity = styled.div`
   }
 `
 
-/** A strip of 12 months, darker when more is sold */
-const Season = styled.span`
+/** A strip of 12 months, darker when more is sold: blue at the auction, grey in France */
+const Season = styled.span<{ $isAtAuction: boolean }>`
   display: grid;
   justify-self: end;
   grid-template-columns: repeat(12, 1fr);
@@ -490,7 +543,7 @@ const Season = styled.span`
   height: 14px;
 
   i {
-    background: ${COLORS.link};
+    background: ${props => (props.$isAtAuction ? COLORS.link : COLORS.muted)};
   }
 
   i[data-current='true'] {

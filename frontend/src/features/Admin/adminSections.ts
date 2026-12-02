@@ -17,6 +17,7 @@ export type AdminSectionId =
   | 'homePortsCheck'
   | 'fishingGrounds'
   | 'auctionSales'
+  | 'auctionMonthlySales'
   | 'owners'
 
 export type AdminGroupId = 'review' | 'vessels' | 'ports'
@@ -139,6 +140,14 @@ export const ADMIN_SECTIONS: AdminSectionMeta[] = [
     isJob: false,
     shownOn: ['portsMap', 'portPages'],
     uses: ['homePorts']
+  },
+  {
+    effect: 'replacesAll',
+    group: 'ports',
+    id: 'auctionMonthlySales',
+    isJob: false,
+    shownOn: ['portPages'],
+    uses: ['homePorts', 'auctionSales']
   },
   { effect: 'replacesAll', group: 'ports', id: 'owners', isJob: false, shownOn: ['portPages'], uses: ['vessels'] }
 ]

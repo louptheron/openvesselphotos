@@ -8,6 +8,9 @@ Looks for new editions of the reference data of La Pêche française, which are 
   des ressources halieutiques";
 - FranceAgriMer's auction sales ("Ventes déclarées en halles à marée"): the workbook of the year after the one shown in
   production, which is imported in /admin;
+- the seasons of the auctions, FranceAgriMer's VISIONet "Série mensuelle par espèce" (CSV linked from data.gouv.fr,
+  imported in /admin): a complete year after the last one shown in production, read from the CSV itself since its
+  name only gives its first and last years, the last one often partial;
 - the EU fleet register (French vessels), whose export is imported in /admin: the register changes every working day,
   so an issue is opened when enough vessels entered or left the French fleet since the last import shown in production,
   or when that import is old. The export needs a CAPTCHA, so the changes are read from the GraphQL API behind the
@@ -45,6 +48,9 @@ USER_AGENT = "openvesselphotos-reference-data-watch"
 EU_SPARQL = "https://publications.europa.eu/webapi/rdf/sparql"
 ARCHIMER_OAI = "https://archimer.ifremer.fr/oai/OAIHandler"
 FRANCE_AGRIMER_FILES = "https://www.franceagrimer.fr/sites/default/files"
+# The data.gouv.fr dataset of the monthly sales by auction and species: its resource links to the CSV on VISIONet, whose
+# name changes with each edition (SCR-MER-mensuel-A20-25.csv)
+FRANCE_AGRIMER_MONTHLY_DATASET = "https://www.data.gouv.fr/api/1/datasets/serie-mensuelle-par-espece-produits-de-la-mer/"
 PRODUCTION_URL = os.environ.get("PRODUCTION_URL", "https://lapechefrancaise.com")
 FLEET_REGISTER_SEARCH = "https://vessel-register.oceans-and-fisheries.ec.europa.eu/search-vessel"
 FLEET_REGISTER_GRAPHQL = "https://appsync-api-fleet-europa.ocean-store.ec.europa.eu/graphql"
@@ -438,6 +444,64 @@ def check_france_agrimer(today: datetime.date) -> list[Finding]:
     return []
 
 
+def check_france_agrimer_monthly() -> list[Finding]:
+    quality = json.loads(http_get(f"{PRODUCTION_URL}/v1/ports/data-quality"))
+    if "seasonsLastYear" not in quality:
+        raise NotReady(f"No seasonsLastYear in {PRODUCTION_URL}/v1/ports/data-quality: deploy the backend first")
+    shown = quality["seasonsLastYear"]
+
+    # The dataset's JSON may hold raw control characters in its description
+    dataset = json.loads(http_get(FRANCE_AGRIMER_MONTHLY_DATASET), strict=False)
+    csv_url = next(
+        (resource["url"] for resource in dataset.get("resources", []) if ".csv" in resource["url"].lower()), None
+    )
+    if not csv_url:
+        raise RuntimeError(f"No CSV in {FRANCE_AGRIMER_MONTHLY_DATASET}")
+    lines = http_get(csv_url, timeout=300).decode("latin-1").splitlines()
+    header = [column.strip().lower() for column in lines[0].split(";")] if lines else []
+    if "année" not in header or "mois" not in header:
+        raise RuntimeError(f"Not the monthly series: {csv_url} starts with {lines[0][:100] if lines else 'nothing'}")
+    year_index, month_index = header.index("année"), header.index("mois")
+    months_by_year: dict[int, set[int]] = {}
+    for line in lines[1:]:
+        cells = line.split(";")
+        if len(cells) > max(year_index, month_index) and cells[year_index].strip().isdigit():
+            months_by_year.setdefault(int(cells[year_index]), set()).add(int(cells[month_index]))
+    complete = [year for year, months in months_by_year.items() if len(months) == 12]
+    if not complete:
+        raise RuntimeError(f"No complete year in {csv_url}")
+    last_year = max(complete)
+    last_month = max(months_by_year[max(months_by_year)])
+    print(f"  the series runs to {max(months_by_year)}-{last_month:02d}, complete to {last_year}; production shows "
+          f"{shown or 'nothing'}")
+    if shown is not None and last_year <= shown:
+        return []
+
+    file_name = re.search(r"[^/=]+\.csv", urllib.parse.unquote(csv_url), re.IGNORECASE)
+    return [
+        Finding(
+            key=f"franceagrimer-monthly:{last_year}",
+            title=f"Saisons des criées : série mensuelle FranceAgriMer complète jusqu'à {last_year}",
+            body="\n".join(
+                [
+                    (f"La production montre les saisons jusqu'à {shown}" if shown else
+                     "La production n'a encore aucune saison par criée")
+                    + f" ; la série mensuelle de FranceAgriMer va maintenant jusqu'à {last_month:02d}/"
+                    f"{max(months_by_year)}, avec {last_year} complète :",
+                    "",
+                    f"- {file_name.group(0) if file_name else 'CSV'} : {csv_url}",
+                    "- Fiche : https://www.data.gouv.fr/datasets/serie-mensuelle-par-espece-produits-de-la-mer/",
+                    "",
+                    "- [ ] Télécharger le CSV tel quel",
+                    "- [ ] L'importer dans `/admin` → « Saisons des criées » (après le classeur « Ventes en criée »)",
+                    "- [ ] Rattacher les criées restées sans port (`ImportAuctionSales.ALIASES`), vérifier les espèces"
+                    " sans saison à la criée (`AuctionSeasons.match`)",
+                ]
+            ),
+        )
+    ]
+
+
 def open_issues(findings: list[Finding]) -> None:
     subprocess.run(
         ["gh", "label", "create", LABEL, "--color", "0e8a16", "--description", "A new edition of reference data",
@@ -474,6 +538,7 @@ def main() -> int:
         "EU TACs": check_eu,
         "Ifremer": check_ifremer,
         "FranceAgriMer": lambda: check_france_agrimer(today),
+        "FranceAgriMer monthly": check_france_agrimer_monthly,
         "EU fleet register": lambda: check_fleet_register(today),
     }
     findings = []

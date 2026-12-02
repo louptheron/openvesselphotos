@@ -479,6 +479,7 @@ export const fr: Messages = {
     contents: 'Sommaire',
     sections: {
       auctionSales: 'Ventes en criée',
+      auctionMonthlySales: 'Saisons des criées',
       fishingGrounds: 'Zones de pêche des ports',
       homePorts: 'Ports d’attache (fichier)',
       homePortsFromPortReturns: 'Ports d’attache par les retours au port',
@@ -700,10 +701,15 @@ export const fr: Messages = {
     homePortsFromPortVisitsUnknownPorts: `Ports les plus fréquentés absents de la carte${_}:`,
     homePortsFromPortVisitsNone: `Aucun navire français du registre de la flotte de l’UE n’est sans port d’attache${_}: importez d’abord le registre (Importer des navires, plus haut).`,
     auctionSalesFile: 'Ventes en criée',
-    auctionSalesHelp:
-      'Le classeur annuel de FranceAgriMer «${_}Ventes déclarées en halles à marée${_}» (BIL-MER-VENTES_HAM-Axx.xlsm), tel que téléchargé${_}: il remplace toutes les ventes en criée.',
+    auctionSalesHelp: `Le classeur annuel de FranceAgriMer «${_}Ventes déclarées en halles à marée${_}» (BIL-MER-VENTES_HAM-Axx.xlsm), tel que téléchargé${_}: il remplace toutes les ventes en criée.`,
     auctionSalesResult: r =>
       `${r.year}${_}: ${r.auctions}${_}criées, ${r.matched.length}${_}rattachées à un port, ${r.seasonalSpecies}${_}espèces avec saisons.${
+        r.unmatched.length > 0 ? ` Sans port${_}: ${r.unmatched.join(', ')}.` : ''
+      }`,
+    auctionMonthlySalesFile: 'Ventes mensuelles par criée',
+    auctionMonthlySalesHelp: `La série VISIONet de FranceAgriMer «${_}Série mensuelle par espèce${_}» (SCR-MER-mensuel-Axx-yy.csv, sur data.gouv.fr), telle que téléchargée${_}: elle remplace toutes les ventes mensuelles, d’où viennent les saisons de chaque criée. Importez d’abord les ventes en criée.`,
+    auctionMonthlySalesResult: r =>
+      `De ${r.from} à ${r.to}${_}: ${r.auctions}${_}criées, ${r.matched.length}${_}rattachées à un port, ${r.species}${_}espèces.${
         r.unmatched.length > 0 ? ` Sans port${_}: ${r.unmatched.join(', ')}.` : ''
       }`,
     homePortsResult: r =>

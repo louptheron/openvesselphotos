@@ -155,6 +155,8 @@ data class AuctionDataOutput(
     val previousQuantityTonnes: Double?,
     /** The main species sold, by value */
     val species: List<AuctionSpeciesDataOutput>,
+    /** The years the seasons at the auction are averaged over; null when no species has one */
+    val seasonYears: SeasonYearsOutput?,
     /** Ifremer's assessment, the source of the stock statuses of the species; null when none has one */
     val stockAssessment: StockAssessmentOutput?,
     /** The Council regulation, the source of the TACs of the species; null when none has one */
@@ -187,15 +189,13 @@ data class AuctionDataOutput(
                                 valueThousandEuros = sale.valueThousandEuros,
                                 priceEurosPerKg = sale.priceEurosPerKg,
                                 previousQuantityTonnes = previousSales[sale.species]?.quantityTonnes,
-                                monthlyQuantitiesTonnes =
-                                    auction.monthlySales[sale.species]
-                                        ?.takeIf { it.size == 12 }
-                                        ?.sortedBy { it.month }
-                                        ?.map { it.quantityTonnes },
+                                monthlyQuantitiesTonnes = auction.seasons[sale.species]?.monthlyQuantitiesTonnes,
+                                seasonScope = auction.seasons[sale.species]?.scope?.name,
                                 stockStatus = auction.stocks[sale.species]?.let { StockStatusOutput.from(it) },
                                 quotas = auction.quotas[sale.species]?.let { FishingOpportunityOutput.from(it) },
                             )
                         },
+                seasonYears = auction.seasonYears?.let { SeasonYearsOutput(it.first, it.last) },
                 stockAssessment =
                     auction.stockAssessment
                         .takeIf { auction.stocks.isNotEmpty() }
@@ -209,14 +209,25 @@ data class AuctionDataOutput(
     }
 }
 
+/** e.g. from 2020 to 2024 */
+data class SeasonYearsOutput(
+    val from: Int,
+    val to: Int,
+)
+
 data class AuctionSpeciesDataOutput(
     val name: String,
     val quantityTonnes: Double,
     val valueThousandEuros: Double,
     val priceEurosPerKg: Double?,
     val previousQuantityTonnes: Double?,
-    /** Its sales in all French auctions by month, from January: its season; null for the less sold species */
+    /**
+     * Its sales by month, from January: its season, at the auction (an average year of [AuctionDataOutput.seasonYears])
+     * or in France (the last year) as [seasonScope] says; null when not known
+     */
     val monthlyQuantitiesTonnes: List<Double>?,
+    /** A SeasonScope: AUCTION or FRANCE; null without season */
+    val seasonScope: String?,
     /** The status of the stocks it is landed from in the waters of the port (Ifremer); null when not assessed */
     val stockStatus: StockStatusOutput?,
     /** The TACs it is fished under in the waters of the port, France's largest quota first; null when it has none */

@@ -13,6 +13,10 @@ object PortsSeo {
     const val TAGLINE = "chiffres et données de la pêche professionnelle"
     const val FRANCE_AGRIMER = "FranceAgriMer, ventes déclarées en halles à marée"
     const val FRANCE_AGRIMER_URL = "https://www.franceagrimer.fr"
+
+    /** FranceAgriMer's monthly sales of each species at each auction (VISIONet), the seasons of the auctions */
+    const val FRANCE_AGRIMER_MONTHLY_URL =
+        "https://www.data.gouv.fr/datasets/serie-mensuelle-par-espece-produits-de-la-mer/"
     const val IFREMER = "Ifremer, bilan du statut des ressources halieutiques débarquées"
     const val FLEET_REGISTER = "registre de la flotte de pêche de l’Union européenne"
     const val FLEET_REGISTER_URL = "https://vessel-register.oceans-and-fisheries.ec.europa.eu/search-vessel"
@@ -170,7 +174,7 @@ object PortsSeo {
             "spatialCoverage" to mapOf("@type" to "Place", "name" to "France"),
             "temporalCoverage" to auctionYear?.let { "${it - 1}/$it" },
             "dateModified" to updatedOn?.toString(),
-            "isBasedOn" to listOf(FRANCE_AGRIMER_URL, FLEET_REGISTER_URL, GFW_URL),
+            "isBasedOn" to listOf(FRANCE_AGRIMER_URL, FRANCE_AGRIMER_MONTHLY_URL, FLEET_REGISTER_URL, GFW_URL),
             "distribution" to
                 listOf(
                     mapOf(

@@ -34,6 +34,12 @@ class GetPorts(
 
     fun coverage(): HomePortCoverage = portRepository.findCoverage()
 
+    /** The complete years of the monthly sales of the auctions, the seasons are averaged over; null without any */
+    fun seasonYears(): IntRange? =
+        auctionSalesRepository.findCompleteMonthlyYears().takeIf { it.isNotEmpty() }?.let {
+            it.first()..it.last()
+        }
+
     companion object {
         private const val MAX_UPDATES = 100
 

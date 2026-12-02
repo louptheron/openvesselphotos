@@ -1521,7 +1521,43 @@ class PublicAndAdminApiITests {
             .andExpect(jsonPath("$.auction.species[0].name").value("Bar"))
             .andExpect(jsonPath("$.auction.species[0].priceEurosPerKg").value(15.0))
             .andExpect(jsonPath("$.auction.species[0].monthlyQuantitiesTonnes.length()").value(12))
+            // Without monthly sales at the auction, the season of the species in France
+            .andExpect(jsonPath("$.auction.species[0].seasonScope").value("FRANCE"))
+            .andExpect(jsonPath("$.auction.seasonYears").doesNotExist())
         mockMvc.perform(get("/v1/ports/FRLRH-0015")).andExpect(jsonPath("$.auction.name").value("La Rochelle"))
+        // Monthly sales of the auctions, from FranceAgriMer's VISIONet series: the season of the bar at Erquy
+        val monthlySales =
+            "Criée;Code FAO;Espèce;Année;Mois;Quantités;Montant\n" +
+                listOf(2023, 2024)
+                    .flatMap { year ->
+                        (1..12).map { month ->
+                            "Erquy;BSS;BAR COMMUN OU EUROPEEN;$year;$month;${month * 1000};0\n"
+                        }
+                    }.joinToString("") +
+                "Dunkerque;BSS;BAR COMMUN OU EUROPEEN;2024;1;10;0\n"
+        mockMvc
+            .perform(
+                multipart("/v1/admin/ports/auction-monthly-sales/import")
+                    .file(
+                        MockMultipartFile(
+                            "file",
+                            "SCR-MER-mensuel-A20-25.csv",
+                            "text/csv",
+                            monthlySales.toByteArray(Charsets.ISO_8859_1),
+                        ),
+                    ).cookie(cookie),
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.from").value("2023-01"))
+            .andExpect(jsonPath("$.to").value("2024-12"))
+            .andExpect(jsonPath("$.auctions").value(2))
+            .andExpect(jsonPath("$.unmatched[0]").value("Dunkerque"))
+        mockMvc
+            .perform(get("/v1/ports/FRQUY"))
+            .andExpect(jsonPath("$.auction.species[0].seasonScope").value("AUCTION"))
+            .andExpect(jsonPath("$.auction.species[0].monthlyQuantitiesTonnes[11]").value(12.0))
+            .andExpect(jsonPath("$.auction.seasonYears.from").value(2023))
+            .andExpect(jsonPath("$.auction.seasonYears.to").value(2024))
+        mockMvc.perform(get("/v1/ports/data-quality")).andExpect(jsonPath("$.seasonsLastYear").value(2024))
         // Without Global Fishing Watch token, no fishing activity map nor search of home ports
         mockMvc.perform(get("/v1/ports/fishing-effort")).andExpect(jsonPath("$.isEnabled").value(false))
         mockMvc.perform(get("/v1/ports/fishing-effort/2/1/1.png")).andExpect(status().isNotFound)
