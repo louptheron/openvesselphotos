@@ -316,6 +316,14 @@ class PortsContentController(
                         "regroupe souvent plusieurs ports : celui du Guilvinec couvre aussi Saint-Guénolé, Lesconil " +
                         "et Loctudy. Ces navires sont signalés dans la liste de chaque port, et nous les déplaçons " +
                         "dès qu’une meilleure source indique leur vrai port.</p>" +
+                        "<h2>L’activité des navires</h2>" +
+                        "<p>Les dernières escales d’un navire et sa zone de pêche des 12 derniers mois viennent de " +
+                        "ses positions AIS, analysées par " +
+                        """<a href="${PortsSeo.GFW_URL}">Global Fishing Watch</a>, qui reçoit l’AIS par satellite """ +
+                        "et par les stations côtières. Elles sont mises à jour environ une fois par mois : ce n’est " +
+                        "pas du suivi en temps réel. L’AIS n’est obligatoire qu’à partir de 15 m. La plupart des " +
+                        "petits navires n’en ont pas et n’apparaissent donc pas, et un navire qui coupe son AIS " +
+                        "disparaît le temps de la coupure.</p>" +
                         "<h2>Les engins de pêche et la taille des navires</h2>" +
                         "<p>L’engin principal et la longueur de chaque navire sont ceux déclarés au " +
                         "${PortsSeo.FLEET_REGISTER}. Nous regroupons les engins en grandes familles à partir de " +

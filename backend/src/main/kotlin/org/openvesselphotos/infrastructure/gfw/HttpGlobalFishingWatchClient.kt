@@ -209,22 +209,7 @@ class HttpGlobalFishingWatchClient(
             val response = send(get(url), HttpResponse.BodyHandlers.ofString())
             check(response.statusCode() == 200) { "Global Fishing Watch port visits: HTTP ${response.statusCode()}" }
             val page = jsonMapper.readTree(response.body())
-            page.path("entries").forEach { entry ->
-                val anchorage = entry.path("port_visit").path("startAnchorage")
-                val id = anchorage.path("id").asString("")
-                if (id.isNotBlank() && anchorage.has("lat") && anchorage.has("lon")) {
-                    visits +=
-                        PortVisit(
-                            portId = id,
-                            // The name is null for some ports, e.g. fra-lorient
-                            portName =
-                                anchorage.path("name").takeUnless { it.isNull || it.isMissingNode }?.asString() ?: id,
-                            portFlag = anchorage.path("flag").asString("").ifBlank { null },
-                            latitude = anchorage.path("lat").asDouble(),
-                            longitude = anchorage.path("lon").asDouble(),
-                        )
-                }
-            }
+            page.path("entries").forEach { entry -> toPortVisit(entry)?.let { visits += it } }
             offset = page.path("nextOffset").takeIf { it.isNumber }?.asInt()
         }
 
@@ -299,6 +284,32 @@ class HttpGlobalFishingWatchClient(
     private operator fun JsonNode.plus(other: JsonNode): List<JsonNode> = toList() + other.toList()
 
     companion object {
+        /** A port-visit event of the API, at its start anchorage; null without one */
+        fun toPortVisit(entry: JsonNode): PortVisit? {
+            val anchorage = entry.path("port_visit").path("startAnchorage")
+            val id = anchorage.path("id").asString("")
+            if (id.isBlank() || !anchorage.has("lat") || !anchorage.has("lon")) {
+                return null
+            }
+
+            return PortVisit(
+                portId = id,
+                // The name is null for some ports, e.g. fra-lorient
+                portName = anchorage.path("name").takeUnless { it.isNull || it.isMissingNode }?.asString() ?: id,
+                portFlag = anchorage.path("flag").asString("").ifBlank { null },
+                latitude = anchorage.path("lat").asDouble(),
+                longitude = anchorage.path("lon").asDouble(),
+                start = instantOf(entry.path("start")),
+                end = instantOf(entry.path("end")),
+            )
+        }
+
+        private fun instantOf(node: JsonNode): Instant? =
+            node
+                .asString("")
+                .takeIf { it.isNotBlank() }
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
         private const val API = "https://gateway.api.globalfishingwatch.org"
         private const val FISHING_EFFORT_DATASET = "public-global-fishing-effort:latest"
         private const val IDENTITY_DATASET = "public-global-vessel-identity:latest"

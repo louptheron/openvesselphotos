@@ -1,8 +1,13 @@
 import { type PointerEvent, type RefObject, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, type To, useLocation, useSearchParams } from 'react-router-dom'
 import styled, { css } from 'styled-components'
 
-import { useGetPortQuery, useGetPortsDataQualityQuery, useSearchPortVesselsQuery } from '../api/api'
+import {
+  useGetFishingEffortPeriodQuery,
+  useGetPortQuery,
+  useGetPortsDataQualityQuery,
+  useSearchPortVesselsQuery
+} from '../api/api'
 import type { Port, PortVessel } from '../api/types'
 import { fr } from '../i18n/fr'
 import { COLORS, FONTS, RADIUS, SKIES, TYPE, getSkyAndSea } from '../theme'
@@ -25,11 +30,13 @@ import { type GearFamily, GearIcon, countVessels, hasGear } from './gears'
 import { FactPill, INDUSTRIAL_LENGTH } from './impacts'
 import { type Extent, REGIONS, isInExtent } from './regions'
 import { SiteMark } from './SiteMark'
+import { VesselActivity } from './VesselActivity'
 import { formatDate, formatNumber, getPortPath, normalize, SITE_NAME, SITE_TAGLINE } from './texts'
 
 const OPEN_VESSEL_PHOTOS_URL = 'https://openvesselphotos.org/fr'
 /** In the URL of a port, the CFR of the vessel found by the search, e.g. ?navire=FRA000123456 */
-const VESSEL_PARAM = 'navire'
+/** The vessel shown in the list of its port, with its activity, e.g. ?navire=FRA000123456 */
+export const VESSEL_PARAM = 'navire'
 
 /** The query string with the parameter set, or removed when undefined */
 function withParam(search: string, name: string, value: string | undefined): string {
@@ -444,6 +451,12 @@ function PortView({ gear, locode }: { gear: GearFamily | undefined; locode: stri
   const photographed = shownVessels.filter(vessel => vessel.mainPhoto)
   const notPhotographed = shownVessels.filter(vessel => !vessel.mainPhoto)
   const photoCount = portVessels.filter(vessel => vessel.mainPhoto).length
+  // The AIS activity of a vessel, shown in its item, and its fishing grounds on the map (see PortsApp)
+  const { data: fishingEffort } = useGetFishingEffortPeriodQuery()
+  const getActivityLink = (vessel: PortVessel): To | undefined =>
+    fishingEffort?.isEnabled
+      ? { pathname, search: withParam(urlSearch, VESSEL_PARAM, vessel.cfr === targetCfr ? undefined : vessel.cfr) }
+      : undefined
   const ownerSources = [...new Set(portVessels.flatMap(vessel => (vessel.owner ? [vessel.owner.sourceUrl] : [])))]
 
   return (
@@ -513,6 +526,7 @@ function PortView({ gear, locode }: { gear: GearFamily | undefined; locode: stri
                 <VesselGrid>
                   {photographed.map(vessel => (
                     <VesselCard
+                      activityLink={getActivityLink(vessel)}
                       isTarget={vessel.cfr === targetCfr}
                       key={vessel.cfr}
                       onCorrect={() => setCorrectedVessel(vessel)}
@@ -540,6 +554,7 @@ function PortView({ gear, locode }: { gear: GearFamily | undefined; locode: stri
                 <VesselRows>
                   {notPhotographed.map(vessel => (
                     <VesselRow
+                      activityLink={getActivityLink(vessel)}
                       isTarget={vessel.cfr === targetCfr}
                       key={vessel.cfr}
                       onCorrect={() => setCorrectedVessel(vessel)}
@@ -665,13 +680,15 @@ function VesselBadges({ vessel }: { vessel: PortVessel }) {
 }
 
 type VesselItemProps = {
+  /** Shows or hides the AIS activity of the vessel; none without Global Fishing Watch */
+  activityLink: To | undefined
   isTarget: boolean
   /** Opens the form to say the vessel is based at another port */
   onCorrect: () => void
   vessel: PortVessel
 }
 
-function VesselCard({ isTarget, onCorrect, vessel }: VesselItemProps) {
+function VesselCard({ activityLink, isTarget, onCorrect, vessel }: VesselItemProps) {
   const photo = vessel.mainPhoto
   const name = vessel.name ?? 'Navire sans nom'
   const length = getLength(vessel)
@@ -714,14 +731,18 @@ function VesselCard({ isTarget, onCorrect, vessel }: VesselItemProps) {
           <VesselBadges vessel={vessel} />
         </CardBody>
       </Card>
-      <CorrectButton onClick={onCorrect} title={`${name} n’est pas basé à ce port ? Signalez-le`} type="button">
-        Mauvais port&nbsp;?
-      </CorrectButton>
+      <ItemActions>
+        {activityLink && <ActivityLink activityLink={activityLink} isTarget={isTarget} name={name} />}
+        <CorrectButton onClick={onCorrect} title={`${name} n’est pas basé à ce port ? Signalez-le`} type="button">
+          Mauvais port&nbsp;?
+        </CorrectButton>
+      </ItemActions>
+      {isTarget && activityLink && <VesselActivity cfr={vessel.cfr} isInCard />}
     </CardItem>
   )
 }
 
-function VesselRow({ isTarget, onCorrect, vessel }: VesselItemProps) {
+function VesselRow({ activityLink, isTarget, onCorrect, vessel }: VesselItemProps) {
   const facts = getFacts(vessel)
   const length = getLength(vessel)
   const pageUrl = getVesselPageUrl(vessel)
@@ -767,9 +788,18 @@ function VesselRow({ isTarget, onCorrect, vessel }: VesselItemProps) {
       ) : (
         <RowContent data-target={isTarget}>{content}</RowContent>
       )}
-      <CorrectButton $inRow onClick={onCorrect} title={`${name} n’est pas basé à ce port ? Signalez-le`} type="button">
-        Mauvais port&nbsp;?
-      </CorrectButton>
+      <ItemActions $inRow>
+        {activityLink && <ActivityLink $inRow activityLink={activityLink} isTarget={isTarget} name={name} />}
+        <CorrectButton
+          $inRow
+          onClick={onCorrect}
+          title={`${name} n’est pas basé à ce port ? Signalez-le`}
+          type="button"
+        >
+          Mauvais port&nbsp;?
+        </CorrectButton>
+      </ItemActions>
+      {isTarget && activityLink && <VesselActivity cfr={vessel.cfr} />}
     </Row>
   )
 }
@@ -1359,7 +1389,42 @@ const CardItem = styled.li`
   }
 `
 
-const CorrectButton = styled.button<{ $inRow?: boolean }>`
+/** Opens or closes the AIS activity of the vessel, in its item and on the map */
+function ActivityLink({
+  $inRow,
+  activityLink,
+  isTarget,
+  name
+}: {
+  $inRow?: boolean
+  activityLink: To
+  isTarget: boolean
+  name: string
+}) {
+  return (
+    <ActivityAnchor
+      $inRow={$inRow}
+      aria-expanded={isTarget}
+      replace
+      title={
+        isTarget
+          ? 'Masquer son activité'
+          : `Dernières escales et zone de pêche ${name.length > 0 ? `de ${name} ` : ''}d’après son AIS`
+      }
+      to={activityLink}
+    >
+      {isTarget ? 'Masquer l’activité' : 'Activité AIS'}
+    </ActivityAnchor>
+  )
+}
+
+const ItemActions = styled.div<{ $inRow?: boolean }>`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: ${({ $inRow }) => ($inRow ? 'flex-end' : 'flex-start')};
+`
+
+const itemAction = css<{ $inRow?: boolean | undefined }>`
   align-self: ${({ $inRow }) => ($inRow ? 'flex-end' : 'flex-start')};
   min-height: 32px;
   margin: ${({ $inRow }) => ($inRow ? '-6px 6px 2px 0' : '-4px 0 2px 5px')};
@@ -1377,6 +1442,14 @@ const CorrectButton = styled.button<{ $inRow?: boolean }>`
   &:focus-visible {
     color: ${COLORS.link};
   }
+`
+
+const CorrectButton = styled.button<{ $inRow?: boolean | undefined }>`
+  ${itemAction}
+`
+
+const ActivityAnchor = styled(Link)<{ $inRow?: boolean | undefined }>`
+  ${itemAction}
 `
 
 /** How its home port was found: a remark, in italics, not a tag */

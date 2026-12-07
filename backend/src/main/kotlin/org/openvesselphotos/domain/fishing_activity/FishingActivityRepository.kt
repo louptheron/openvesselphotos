@@ -25,6 +25,21 @@ interface FishingActivityRepository {
         cells: List<FishingCell>,
     )
 
+    /** Replaces the latest port calls of the vessel, and notes that it was synchronised today */
+    fun replacePortVisits(
+        cfr: String,
+        visits: List<PortVisit>,
+    )
+
+    /** Where the vessel fished, by cell */
+    fun findVesselCells(cfr: String): List<FishingCell>
+
+    /** The latest port calls of the vessel, the latest first */
+    fun findVesselPortVisits(cfr: String): List<PortVisit>
+
+    /** When the vessel was last synchronised; null when never */
+    fun findSyncedOn(cfr: String): LocalDate?
+
     /**
      * Where the vessels of the port fished, summed by cell; only the vessels with these main gears (FAO codes) when
      * given

@@ -685,10 +685,17 @@ export const en = {
       `${r.read} lines read: ${r.imported} owners, ${r.skipped} skipped.`,
     fishingActivityTitle: 'Fishing grounds of the ports',
     fishingActivityText:
-      'Where the vessels of the ports site fished over the last 12 months, for the map of each port: their fishing events on Global Fishing Watch, summed by cell of about 5 km. Vessels are found by MMSI, call sign, then name, once a month; small vessels without AIS are not found. Runs in the background, about 2 requests per vessel: to run again every month or so.',
+      'Where the vessels of the ports site fished over the last 12 months, for the map of each port and of each vessel: their fishing events on Global Fishing Watch, summed by cell of about 5 km, and their latest port calls. Vessels are found by MMSI, call sign, then name, once a month; small vessels without AIS are not found. Runs in the background, about 3 requests per vessel: to run again every month or so.',
     fishingActivityStart: 'Synchronise',
-    fishingActivityProgress: (s: { done: number; total: number; found: number; withFishing: number; failed: number }) =>
-      `${s.done}/${s.total} vessels: ${s.found} found on Global Fishing Watch, ${s.withFishing} with fishing in the last 12 months, ${s.failed} failed.`,
+    fishingActivityProgress: (s: {
+      done: number
+      total: number
+      found: number
+      withFishing: number
+      withPortVisits: number
+      failed: number
+    }) =>
+      `${s.done}/${s.total} vessels: ${s.found} found on Global Fishing Watch, ${s.withFishing} with fishing and ${s.withPortVisits} with port calls in the last 12 months, ${s.failed} failed.`,
     homePortsCheckTitle: 'Check the home ports with port visits',
     homePortsCheckText:
       'Double checks the imported home ports: the port each vessel visited most in the last year, from its positions on Global Fishing Watch, compared to its imported home port. Changes no home port: review the vessels below. Only the vessels with AIS can be checked; about 2 requests per vessel.',

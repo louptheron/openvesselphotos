@@ -5,6 +5,7 @@ import org.openvesselphotos.domain.use_cases.public_api.FishingEffortPeriod
 import org.openvesselphotos.domain.use_cases.public_api.GetFishingEffort
 import org.openvesselphotos.domain.use_cases.public_api.GetPort
 import org.openvesselphotos.domain.use_cases.public_api.GetPorts
+import org.openvesselphotos.domain.use_cases.public_api.GetVesselActivity
 import org.openvesselphotos.domain.use_cases.public_api.SearchPortVessels
 import org.openvesselphotos.infrastructure.api.outputs.PortDataOutput
 import org.openvesselphotos.infrastructure.api.outputs.PortDetailsDataOutput
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 
 /** The French fishing vessels by home port, for the ports site. Changes with each import only: cached for 5 minutes. */
@@ -29,6 +31,7 @@ class PortsController(
     private val getPort: GetPort,
     private val searchPortVessels: SearchPortVessels,
     private val getFishingEffort: GetFishingEffort,
+    private val getVesselActivity: GetVesselActivity,
     private val publicUrl: PublicUrl,
 ) {
     /** The ports with vessels based at them, by name */
@@ -106,6 +109,38 @@ class PortsController(
         @RequestParam q: String,
     ): List<HomePortSearchResult> = searchPortVessels.execute(q)
 
+    /**
+     * Where a vessel fished over the last 12 months, by cell of 0.05° ([longitude, latitude, hours]), and its latest port
+     * calls; from its positions (AIS) on Global Fishing Watch, synchronised in /admin. Empty for vessels without AIS.
+     */
+    @GetMapping("/vessels/{cfr:[A-Za-z]{3}[A-Za-z0-9]{9}}/activity")
+    fun vesselActivity(
+        @PathVariable cfr: String,
+    ): ResponseEntity<VesselActivityDataOutput> {
+        val activity = getVesselActivity.execute(cfr)
+
+        return cached(
+            VesselActivityDataOutput(
+                isEnabled = activity.isEnabled,
+                syncedOn = activity.syncedOn,
+                cells = activity.cells.map { listOf(it.longitude, it.latitude, it.hours) },
+                portVisits =
+                    activity.portVisits.mapNotNull { visit ->
+                        visit.start?.let {
+                            PortVisitDataOutput(
+                                portName = visit.portName,
+                                portFlag = visit.portFlag,
+                                latitude = visit.latitude,
+                                longitude = visit.longitude,
+                                start = it,
+                                end = visit.end,
+                            )
+                        }
+                    },
+            ),
+        )
+    }
+
     /** A port and its vessels, with links to their pages and photos on Open Vessel Photos */
     @GetMapping("/{locode:[A-Za-z]{2}[A-Za-z0-9]{3}(?:-[0-9]{1,4})?}")
     fun port(
@@ -122,6 +157,29 @@ data class PortFishingEffortDataOutput(
     val trackedVessels: Int,
     /** [longitude, latitude, hours of fishing] of each cell */
     val cells: List<List<Double>>,
+)
+
+data class VesselActivityDataOutput(
+    /** False without Global Fishing Watch token */
+    val isEnabled: Boolean,
+    /** When the vessel was last synchronised with Global Fishing Watch; null when never */
+    val syncedOn: LocalDate?,
+    /** [longitude, latitude, hours of fishing] of each cell */
+    val cells: List<List<Double>>,
+    /** The latest port calls, the latest first */
+    val portVisits: List<PortVisitDataOutput>,
+)
+
+data class PortVisitDataOutput(
+    /** e.g. Le Guilvinec */
+    val portName: String,
+    /** ISO 3166-1 alpha-3, e.g. FRA */
+    val portFlag: String?,
+    val latitude: Double,
+    val longitude: Double,
+    val start: Instant,
+    /** Null while still at the port */
+    val end: Instant?,
 )
 
 data class DataQualityDataOutput(

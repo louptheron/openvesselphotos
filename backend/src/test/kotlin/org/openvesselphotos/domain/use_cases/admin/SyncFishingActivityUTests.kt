@@ -4,6 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.openvesselphotos.domain.fishing_activity.FishingCell
 import org.openvesselphotos.domain.fishing_activity.FishingEvent
+import org.openvesselphotos.domain.fishing_activity.PortVisit
+import java.time.Instant
 
 class SyncFishingActivityUTests {
     @Test
@@ -23,5 +25,28 @@ class SyncFishingActivityUTests {
             FishingCell(47.675, -3.425, 3.5),
             FishingCell(47.725, -3.375, 4.0),
         )
+    }
+
+    @Test
+    fun `recentVisits Should keep the latest dated port calls, the latest first, once each`() {
+        fun visit(day: Int?) =
+            PortVisit(
+                "fra-lorient",
+                "LORIENT",
+                "FRA",
+                47.73,
+                -3.37,
+                day?.let {
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(
+                        it * 86_400L,
+                    )
+                },
+            )
+
+        val visits = SyncFishingActivity.recentVisits(List(15) { visit(it) } + visit(14) + visit(null))
+
+        assertThat(visits).hasSize(SyncFishingActivity.MAX_PORT_VISITS_KEPT)
+        assertThat(visits.first()).isEqualTo(visit(14))
+        assertThat(visits.last()).isEqualTo(visit(5))
     }
 }

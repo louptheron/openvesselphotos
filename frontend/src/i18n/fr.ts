@@ -662,10 +662,10 @@ export const fr: Messages = {
     vesselOwnersFile: 'Armateurs',
     vesselOwnersResult: r => `${r.read}${_}lignes lues${_}: ${r.imported}${_}armateurs, ${r.skipped}${_}ignorées.`,
     fishingActivityTitle: 'Zones de pêche des ports',
-    fishingActivityText: `Où les navires du site des ports ont pêché ces 12 derniers mois, pour la carte de chaque port${_}: leurs opérations de pêche sur Global Fishing Watch, cumulées par maille d’environ 5${_}km. Les navires sont cherchés par MMSI, indicatif d’appel, puis nom, une fois par mois${_}; les petits navires sans AIS ne sont pas trouvés. Tourne en arrière-plan, environ 2${_}requêtes par navire${_}: à relancer chaque mois environ.`,
+    fishingActivityText: `Où les navires du site des ports ont pêché ces 12 derniers mois, pour la carte de chaque port et de chaque navire${_}: leurs opérations de pêche sur Global Fishing Watch, cumulées par maille d’environ 5${_}km, et leurs dernières escales. Les navires sont cherchés par MMSI, indicatif d’appel, puis nom, une fois par mois${_}; les petits navires sans AIS ne sont pas trouvés. Tourne en arrière-plan, environ 3${_}requêtes par navire${_}: à relancer chaque mois environ.`,
     fishingActivityStart: 'Synchroniser',
     fishingActivityProgress: s =>
-      `${s.done}/${s.total}${_}navires${_}: ${s.found}${_}trouvés sur Global Fishing Watch, ${s.withFishing}${_}avec de la pêche ces 12 derniers mois, ${s.failed}${_}en échec.`,
+      `${s.done}/${s.total}${_}navires${_}: ${s.found}${_}trouvés sur Global Fishing Watch, ${s.withFishing}${_}avec de la pêche et ${s.withPortVisits}${_}avec des escales ces 12 derniers mois, ${s.failed}${_}en échec.`,
     homePortsCheckTitle: 'Vérifier les ports d’attache par les escales',
     homePortsCheckText: `Contre-vérifie les ports d’attache importés${_}: le port où chaque navire a fait le plus d’escales sur un an, d’après ses positions sur Global Fishing Watch, comparé à son port d’attache importé. Ne modifie aucun port d’attache${_}: vérifiez les navires ci-dessous. Seuls les navires équipés d’AIS peuvent être vérifiés${_}; environ 2${_}requêtes par navire.`,
     homePortsCheckPort: 'Port (LOCODE, facultatif)',

@@ -5,9 +5,11 @@ import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
 import org.openvesselphotos.domain.fishing_activity.FishingCell
 import org.openvesselphotos.domain.fishing_activity.HomePortCheck
 import org.openvesselphotos.domain.fishing_activity.HomePortCheckResult
+import org.openvesselphotos.domain.fishing_activity.PortVisit
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.Date
+import java.sql.Timestamp
 import java.time.LocalDate
 
 /** Plain SQL: the cells of a vessel are replaced at once, in a batch. */
@@ -141,6 +143,67 @@ class JdbcFishingActivityRepository(
         )
     }
 
+    override fun replacePortVisits(
+        cfr: String,
+        visits: List<PortVisit>,
+    ) {
+        jdbcTemplate.update("DELETE FROM vessel_port_visits WHERE cfr = ?", cfr)
+        jdbcTemplate.batchUpdate(
+            """
+            INSERT INTO vessel_port_visits (cfr, port_id, port_name, port_flag, latitude, longitude, started_at, ended_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT DO NOTHING
+            """.trimIndent(),
+            visits
+                .filter { it.start != null }
+                .map {
+                    arrayOf<Any?>(
+                        cfr,
+                        it.portId.take(MAX_PORT_ID_LENGTH),
+                        it.portName.take(MAX_NAME_LENGTH),
+                        it.portFlag?.take(FLAG_LENGTH),
+                        it.latitude,
+                        it.longitude,
+                        Timestamp.from(it.start),
+                        it.end?.let(Timestamp::from),
+                    )
+                },
+        )
+        jdbcTemplate.update("UPDATE gfw_vessels SET synced_on = ? WHERE cfr = ?", Date.valueOf(LocalDate.now()), cfr)
+    }
+
+    override fun findVesselCells(cfr: String): List<FishingCell> =
+        jdbcTemplate.query(
+            "SELECT latitude, longitude, hours FROM vessel_fishing_cells WHERE cfr = ?",
+            { row, _ -> FishingCell(row.getDouble("latitude"), row.getDouble("longitude"), row.getDouble("hours")) },
+            cfr,
+        )
+
+    override fun findVesselPortVisits(cfr: String): List<PortVisit> =
+        jdbcTemplate.query(
+            "SELECT * FROM vessel_port_visits WHERE cfr = ? ORDER BY started_at DESC",
+            { row, _ ->
+                PortVisit(
+                    portId = row.getString("port_id"),
+                    portName = row.getString("port_name"),
+                    portFlag = row.getString("port_flag"),
+                    latitude = row.getDouble("latitude"),
+                    longitude = row.getDouble("longitude"),
+                    start = row.getTimestamp("started_at")?.toInstant(),
+                    end = row.getTimestamp("ended_at")?.toInstant(),
+                )
+            },
+            cfr,
+        )
+
+    override fun findSyncedOn(cfr: String): LocalDate? =
+        jdbcTemplate
+            .query(
+                "SELECT synced_on FROM gfw_vessels WHERE cfr = ?",
+                { row, _ -> row.getDate("synced_on")?.toLocalDate() },
+                cfr,
+            ).firstOrNull()
+
     override fun findPortCells(
         locode: String,
         gearCodes: List<String>?,
@@ -184,5 +247,7 @@ class JdbcFishingActivityRepository(
             "AND (CAST(? AS TEXT) IS NULL OR v.main_gear = ANY(string_to_array(CAST(? AS TEXT), ',')))"
         private const val MAX_IDS_LENGTH = 2000
         private const val MAX_NAME_LENGTH = 200
+        private const val MAX_PORT_ID_LENGTH = 100
+        private const val FLAG_LENGTH = 3
     }
 }

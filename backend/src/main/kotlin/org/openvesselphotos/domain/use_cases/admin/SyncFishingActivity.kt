@@ -8,6 +8,7 @@ import org.openvesselphotos.domain.fishing_activity.FishingActivityClient
 import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
 import org.openvesselphotos.domain.fishing_activity.FishingCell
 import org.openvesselphotos.domain.fishing_activity.FishingEvent
+import org.openvesselphotos.domain.fishing_activity.PortVisit
 import org.openvesselphotos.domain.fishing_activity.VesselIdentity
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
@@ -23,6 +24,8 @@ data class FishingActivitySyncStatus(
     val found: Int,
     /** Vessels with fishing in the last 12 months */
     val withFishing: Int,
+    /** Vessels with port calls in the last 12 months */
+    val withPortVisits: Int,
     val failed: Int,
     val errors: List<String>,
     val startedAt: ZonedDateTime?,
@@ -30,8 +33,8 @@ data class FishingActivitySyncStatus(
 )
 
 /**
- * Where the vessels of the ports site fished over the last 12 months, for the map of each port: their fishing events on
- * Global Fishing Watch, summed by cell of [CELL_DEGREES]. Vessels are found once by their MMSI, call sign, then name, and
+ * Where the vessels of the ports site fished over the last 12 months, for the map of each port and of each vessel: their
+ * fishing events on Global Fishing Watch, summed by cell of [CELL_DEGREES]; and their latest port calls. Vessels are found once by their MMSI, call sign, then name, and
  * looked up again after [LOOKUP_DAYS]. Runs in the background, a vessel at a time; to run again every month or so.
  */
 @UseCase
@@ -42,7 +45,7 @@ class SyncFishingActivity(
     private val logger = LoggerFactory.getLogger(SyncFishingActivity::class.java)
 
     @Volatile
-    private var current = FishingActivitySyncStatus(false, 0, 0, 0, 0, 0, emptyList(), null, null)
+    private var current = FishingActivitySyncStatus(false, 0, 0, 0, 0, 0, 0, emptyList(), null, null)
 
     fun status(): FishingActivitySyncStatus = current
 
@@ -66,6 +69,7 @@ class SyncFishingActivity(
                 done = 0,
                 found = 0,
                 withFishing = 0,
+                withPortVisits = 0,
                 failed = 0,
                 errors = emptyList(),
                 startedAt = ZonedDateTime.now(),
@@ -97,6 +101,11 @@ class SyncFishingActivity(
                     if (cells.isNotEmpty()) {
                         status = status.copy(withFishing = status.withFishing + 1)
                     }
+                    val visits = recentVisits(fishingActivityClient.findPortVisits(ids, from, to))
+                    fishingActivityRepository.replacePortVisits(vessel.cfr, visits)
+                    if (visits.isNotEmpty()) {
+                        status = status.copy(withPortVisits = status.withPortVisits + 1)
+                    }
                 }
                 Thread.sleep(DELAY_BETWEEN_VESSELS_MS)
             } catch (e: Exception) {
@@ -123,6 +132,17 @@ class SyncFishingActivity(
         const val LOOKUP_DAYS = 30L
 
         private const val DELAY_BETWEEN_VESSELS_MS = 300L
+
+        /** The port calls of a vessel kept, the latest ones */
+        const val MAX_PORT_VISITS_KEPT = 10
+
+        /** The latest [MAX_PORT_VISITS_KEPT] port calls with a date, the latest first */
+        fun recentVisits(visits: List<PortVisit>): List<PortVisit> =
+            visits
+                .filter { it.start != null }
+                .distinctBy { it.start }
+                .sortedByDescending { it.start }
+                .take(MAX_PORT_VISITS_KEPT)
 
         /** The hours of fishing of the events summed by cell, each event in the cell of its position */
         fun toCells(events: List<FishingEvent>): List<FishingCell> =

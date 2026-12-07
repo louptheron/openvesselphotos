@@ -25,6 +25,7 @@ import type {
   PortVesselSearchResult,
   ReportReason,
   ReviewQueue,
+  VesselActivity,
   VesselImportResult,
   Submission,
   UsageStatistics,
@@ -57,6 +58,10 @@ export const api = createApi({
     searchPortVessels: builder.query<PortVesselSearchResult[], string>({
       providesTags: ['Ports'],
       query: q => ({ params: { q }, url: '/ports/vessels' })
+    }),
+    getVesselActivity: builder.query<VesselActivity, string>({
+      providesTags: ['Ports'],
+      query: cfr => `/ports/vessels/${encodeURIComponent(cfr)}/activity`
     }),
     getPortFishingEffort: builder.query<PortFishingEffort, { gear: string | undefined; locode: string }>({
       providesTags: ['Ports'],
@@ -282,6 +287,7 @@ export const {
   useGetRecentVesselsQuery,
   useGetReviewQueueQuery,
   useGetUsageQuery,
+  useGetVesselActivityQuery,
   useGetVesselFilterOptionsQuery,
   useGetVesselQuery,
   useGetVesselsPageQuery,

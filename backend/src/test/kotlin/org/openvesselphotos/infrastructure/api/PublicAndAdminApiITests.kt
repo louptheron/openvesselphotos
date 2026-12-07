@@ -12,6 +12,9 @@ import org.openvesselphotos.TestWorkbooks
 import org.openvesselphotos.config.AdminAuthentication
 import org.openvesselphotos.domain.entities.Vessel
 import org.openvesselphotos.domain.entities.WikidataData
+import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
+import org.openvesselphotos.domain.fishing_activity.FishingCell
+import org.openvesselphotos.domain.fishing_activity.PortVisit
 import org.openvesselphotos.domain.images.ImageDownloader
 import org.openvesselphotos.domain.use_cases.public_api.RecordUsage
 import org.openvesselphotos.domain.wikidata.WikidataClient
@@ -40,6 +43,7 @@ import org.springframework.web.context.WebApplicationContext
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.time.Instant
 
 @SpringBootTest(
     properties = [
@@ -87,6 +91,9 @@ class PublicAndAdminApiITests {
 
     @Autowired
     lateinit var recordUsage: RecordUsage
+
+    @Autowired
+    lateinit var fishingActivityRepository: FishingActivityRepository
 
     private fun adminCookie(): Cookie {
         val response =
@@ -1989,5 +1996,45 @@ class PublicAndAdminApiITests {
             .perform(get("/v1/cfr/FRA000900001"))
             .andExpect(jsonPath("$.homePort.locode").value("FRCBT"))
             .andExpect(jsonPath("$.homePort.source").value("RETURNS"))
+    }
+
+    @Test
+    fun `vessel activity Should give the fishing grounds and the latest port calls of the vessel`() {
+        val cfr = "FRA000977001"
+        fishingActivityRepository.saveVesselIds(cfr, listOf("gfw-id"))
+        fishingActivityRepository.replaceCells(cfr, listOf(FishingCell(47.625, -4.375, 12.5)))
+        fishingActivityRepository.replacePortVisits(
+            cfr,
+            listOf(
+                PortVisit("fra-lorient", "fra-lorient", "FRA", 47.73, -3.37, Instant.parse("2026-11-02T05:00:00Z")),
+                PortVisit(
+                    "fra-le-guilvinec",
+                    "LE GUILVINEC",
+                    "FRA",
+                    47.79,
+                    -4.28,
+                    Instant.parse("2026-11-20T16:00:00Z"),
+                    Instant.parse("2026-11-21T04:00:00Z"),
+                ),
+            ),
+        )
+
+        mockMvc
+            .perform(get("/v1/ports/vessels/fra000977001/activity"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.isEnabled").value(false))
+            .andExpect(jsonPath("$.syncedOn").isNotEmpty)
+            .andExpect(jsonPath("$.cells[0][0]").value(-4.375))
+            .andExpect(jsonPath("$.cells[0][2]").value(12.5))
+            .andExpect(jsonPath("$.portVisits.length()").value(2))
+            .andExpect(jsonPath("$.portVisits[0].portName").value("Le Guilvinec"))
+            .andExpect(jsonPath("$.portVisits[0].end").isNotEmpty)
+            .andExpect(jsonPath("$.portVisits[1].portName").value("Lorient"))
+        // A vessel without AIS: nothing
+        mockMvc
+            .perform(get("/v1/ports/vessels/FRA000977002/activity"))
+            .andExpect(jsonPath("$.syncedOn").doesNotExist())
+            .andExpect(jsonPath("$.cells.length()").value(0))
+            .andExpect(jsonPath("$.portVisits.length()").value(0))
     }
 }
