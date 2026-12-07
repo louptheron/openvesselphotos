@@ -28,8 +28,16 @@ import { formatNumber, vessels } from './texts'
 /** Free vector tiles from OpenStreetMap data, no key needed (openfreemap.org) */
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 const PORT_ZOOM = 10.5
+/** Half a cell of the fishing grounds, of 0.05° */
+const HALF_CELL = 0.025
 /** Port names are shown from this zoom level, the vessel counts of the biggest ports at any level */
 const LABEL_ZOOM = 8.5
+
+export type VesselFishingEffort = {
+  /** [longitude, latitude, hours of fishing] of each cell of 0.05° */
+  cells: [number, number, number][]
+  name: string
+}
 
 export type MapPadding = [top: number, right: number, bottom: number, left: number]
 
@@ -43,6 +51,8 @@ type Props = {
   fishingEffort?: FishingEffortPeriod | undefined
   /** Where the vessels of the selected port fished, drawn instead of the French vessels' */
   portFishingEffort?: PortFishingEffort | undefined
+  /** Where the selected vessel fished, drawn instead of its port's, and zoomed to */
+  vesselFishingEffort?: VesselFishingEffort | undefined
   /** Shows only the vessels using this family of gears */
   gear: GearFamily | undefined
   /** A port hovered in the panel, highlighted on the map */
@@ -59,7 +69,17 @@ type Props = {
  * GPU from their vessel count and from style variables, so hovering or selecting a port only updates two variables.
  */
 export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
-  { fishingEffort, gear, highlightedLocode, portFishingEffort, onSelect, padding, ports, selectedLocode },
+  {
+    fishingEffort,
+    gear,
+    highlightedLocode,
+    portFishingEffort,
+    onSelect,
+    padding,
+    ports,
+    selectedLocode,
+    vesselFishingEffort
+  },
   handle
 ) {
   const elementRef = useRef<HTMLDivElement>(null)
@@ -218,8 +238,11 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
   }, [gear, ports])
 
   // The fishing grounds: of the French vessels, or of the vessels of the selected port; for the trawls only
-  const isGearDrawn = !gear || (fishingEffort?.gearFamilies.includes(gear.id) ?? false)
-  const isPortEffortShown = Boolean(selectedLocode && portFishingEffort)
+  // A vessel's own grounds are drawn whatever its gear
+  const isVesselEffortShown = Boolean(selectedLocode && vesselFishingEffort?.cells.length)
+  const isGearDrawn = isVesselEffortShown || !gear || (fishingEffort?.gearFamilies.includes(gear.id) ?? false)
+  const isPortEffortShown = Boolean(selectedLocode && portFishingEffort) || isVesselEffortShown
+  const shownCells = isVesselEffortShown ? vesselFishingEffort?.cells : portFishingEffort?.cells
   useEffect(() => {
     const layer = effortLayerRef.current
     if (!layer) {
@@ -244,7 +267,7 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
   useEffect(() => {
     const source = portEffortSourceRef.current
     source.clear()
-    const cells = portFishingEffort?.cells ?? []
+    const cells = shownCells ?? []
     // The square root keeps the less fished grounds visible next to the most fished ones, and a floor keeps a few hours
     // of fishing visible at all
     const maxWeight = Math.sqrt(Math.max(1, ...cells.map(([, , hours]) => hours)))
@@ -259,7 +282,32 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
     )
     source.setAttributions(cells.length > 0 ? GFW_ATTRIBUTION : undefined)
     portEffortLayerRef.current?.setVisible(isEffortShown && isPortEffortShown && isGearDrawn)
-  }, [isEffortShown, isGearDrawn, isPortEffortShown, portFishingEffort])
+  }, [isEffortShown, isGearDrawn, isPortEffortShown, shownCells])
+
+  // Zooms to the grounds of the selected vessel, once each
+  const vesselCells = isVesselEffortShown ? vesselFishingEffort?.cells : undefined
+  useEffect(() => {
+    if (!vesselCells?.length) {
+      return
+    }
+    const longitudes = vesselCells.map(([longitude]) => longitude)
+    const latitudes = vesselCells.map(([, latitude]) => latitude)
+    mapRef.current
+      ?.getView()
+      .fit(
+        transformExtent(
+          [
+            Math.min(...longitudes) - HALF_CELL,
+            Math.min(...latitudes) - HALF_CELL,
+            Math.max(...longitudes) + HALF_CELL,
+            Math.max(...latitudes) + HALF_CELL
+          ],
+          'EPSG:4326',
+          'EPSG:3857'
+        ),
+        { duration: 700, maxZoom: PORT_ZOOM - 1, padding: [24, 24, 24, 24] }
+      )
+  }, [vesselCells])
 
   // The port under the pointer, or the one hovered in the panel's list
   const shown = useMemo(
@@ -419,18 +467,22 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
           <span title="Activité de pêche, d’après les positions AIS des navires (Global Fishing Watch)">
             <b
               aria-hidden
-              data-muted={!isGearDrawn || (isPortEffortShown && portFishingEffort?.trackedVessels === 0)}
+              data-muted={
+                !isVesselEffortShown && (!isGearDrawn || (isPortEffortShown && portFishingEffort?.trackedVessels === 0))
+              }
             />
-            {!isGearDrawn
-              ? 'Zones de pêche : chalutiers seulement'
-              : isPortEffortShown
-                ? portFishingEffort?.trackedVessels
-                  ? `Zones de pêche de ${vessels(portFishingEffort.trackedVessels)} suivi${portFishingEffort.trackedVessels > 1 ? 's' : ''} par AIS, ${formatPeriod(fishingEffort)}`
-                  : 'Aucun navire de ce port suivi par AIS'
-                : gear
-                  ? `Zones de pêche, ${formatPeriod(fishingEffort)} · ${gear.label.toLowerCase()}`
-                  : // Without a gear, all the French vessels tracked by AIS: mostly trawlers, the small vessels lacking AIS
-                    `Zones de pêche des navires suivis par AIS (surtout des chalutiers), ${formatPeriod(fishingEffort)}`}
+            {isVesselEffortShown && vesselFishingEffort
+              ? `Zone de pêche : ${vesselFishingEffort.name}, d’après son AIS, ${formatPeriod(fishingEffort)}`
+              : !isGearDrawn
+                ? 'Zones de pêche : chalutiers seulement'
+                : isPortEffortShown
+                  ? portFishingEffort?.trackedVessels
+                    ? `Zones de pêche de ${vessels(portFishingEffort.trackedVessels)} suivi${portFishingEffort.trackedVessels > 1 ? 's' : ''} par AIS, ${formatPeriod(fishingEffort)}`
+                    : 'Aucun navire de ce port suivi par AIS'
+                  : gear
+                    ? `Zones de pêche, ${formatPeriod(fishingEffort)} · ${gear.label.toLowerCase()}`
+                    : // Without a gear, all the French vessels tracked by AIS: mostly trawlers, the small vessels lacking AIS
+                      `Zones de pêche des navires suivis par AIS (surtout des chalutiers), ${formatPeriod(fishingEffort)}`}
           </span>
         )}
       </Legend>

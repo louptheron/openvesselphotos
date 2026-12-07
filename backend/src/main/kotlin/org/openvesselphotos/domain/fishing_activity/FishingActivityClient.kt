@@ -1,5 +1,6 @@
 package org.openvesselphotos.domain.fishing_activity
 
+import java.time.Instant
 import java.time.LocalDate
 
 /** A vessel's call at a port, observed from its positions (AIS) */
@@ -12,6 +13,10 @@ data class PortVisit(
     val portFlag: String?,
     val latitude: Double,
     val longitude: Double,
+    /** When the vessel arrived; null when not given */
+    val start: Instant? = null,
+    /** When it left; null while still at the port, or when not given */
+    val end: Instant? = null,
 )
 
 /** A stretch of fishing of a vessel, observed from its positions (AIS) */

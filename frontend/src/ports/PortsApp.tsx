@@ -6,7 +6,8 @@ import {
   useGetFishingEffortPeriodQuery,
   useGetPortFishingEffortQuery,
   useGetPortQuery,
-  useGetPortsQuery
+  useGetPortsQuery,
+  useGetVesselActivityQuery
 } from '../api/api'
 import { usePageViewBeacon } from '../hooks/usePageViewBeacon'
 import { of } from '../i18n/fr'
@@ -16,8 +17,8 @@ import { ContentPage } from './ContentPage'
 import { GearFilter } from './GearFilter'
 import { type GearFamily, getGearFamily } from './gears'
 import { MOBILE_QUERY, PANEL_MARGIN, PANEL_WIDTH, PORT_SHEET_HEIGHT, SHEET_HEIGHT, SHEET_TOP_OFFSET } from './layout'
-import { PortPanel } from './PortPanel'
-import { type MapPadding, PortsMap, type PortsMapHandle } from './PortsMap'
+import { PortPanel, VESSEL_PARAM } from './PortPanel'
+import { type MapPadding, PortsMap, type PortsMapHandle, type VesselFishingEffort } from './PortsMap'
 import type { Extent } from './regions'
 import { getPortPath, SITE_NAME, SITE_TAGLINE, vessels } from './texts'
 
@@ -81,6 +82,19 @@ function MapPage() {
     { gear: gear?.id, locode: locode ?? '' },
     { skip: !isPortEffortWanted }
   )
+  // The vessel shown in the list of the port: its own fishing grounds instead of the port's
+  const vesselCfr = locode ? searchParams.get(VESSEL_PARAM) : null
+  const { data: vesselActivity } = useGetVesselActivityQuery(vesselCfr ?? '', {
+    skip: !vesselCfr || !fishingEffort?.isEnabled
+  })
+  const vesselName = portDetails?.vessels.find(vessel => vessel.cfr === vesselCfr)?.name
+  const vesselFishingEffort = useMemo<VesselFishingEffort | undefined>(
+    () =>
+      vesselCfr && vesselActivity?.cells.length
+        ? { cells: vesselActivity.cells, name: vesselName ?? vesselCfr }
+        : undefined,
+    [vesselActivity, vesselCfr, vesselName]
+  )
   const setGear = useCallback(
     (family: GearFamily | undefined) => setSearchParams(family ? { [GEAR_PARAM]: family.id } : {}, { replace: true }),
     [setSearchParams]
@@ -135,6 +149,7 @@ function MapPage() {
         ports={ports}
         ref={mapRef}
         selectedLocode={selected?.locode}
+        vesselFishingEffort={vesselFishingEffort}
       />
       <GearFilter onChange={setGear} ports={ports} selected={gear}>
         {auction && <AuctionSales auction={auction} isFloating key={locode} />}

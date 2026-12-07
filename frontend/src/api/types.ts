@@ -561,6 +561,29 @@ export type PortFishingEffort = {
   trackedVessels: number
 }
 
+/** What a vessel did over the last 12 months, from its positions (AIS) on Global Fishing Watch */
+export type VesselActivity = {
+  /** [longitude, latitude, hours of fishing] of each cell of 0.05° */
+  cells: [number, number, number][]
+  isEnabled: boolean
+  /** The latest port calls, the latest first */
+  portVisits: VesselPortVisit[]
+  /** When it was last synchronised; null when never, e.g. without AIS */
+  syncedOn: string | null
+}
+
+export type VesselPortVisit = {
+  /** Null while still at the port */
+  end: string | null
+  latitude: number
+  longitude: number
+  /** ISO 3166-1 alpha-3, e.g. FRA */
+  portFlag: string | null
+  /** e.g. Le Guilvinec */
+  portName: string
+  start: string
+}
+
 export type FishingActivitySyncStatus = {
   done: number
   errors: string[]
@@ -571,6 +594,7 @@ export type FishingActivitySyncStatus = {
   startedAt: string | null
   total: number
   withFishing: number
+  withPortVisits: number
 }
 
 export type HomePortsFromRegistrationResult = {
