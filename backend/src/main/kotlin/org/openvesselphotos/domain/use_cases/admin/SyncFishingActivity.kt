@@ -96,8 +96,10 @@ class SyncFishingActivity(
                         .also { fishingActivityRepository.saveVesselIds(vessel.cfr, it) }
                 if (ids.isNotEmpty()) {
                     status = status.copy(found = status.found + 1)
-                    val cells = toCells(fishingActivityClient.findFishingEvents(ids, from, to))
+                    val events = fishingActivityClient.findFishingEvents(ids, from, to).filter { it.hours > 0 }
+                    val cells = toCells(events)
                     fishingActivityRepository.replaceCells(vessel.cfr, cells)
+                    fishingActivityRepository.replaceFishingEvents(vessel.cfr, events)
                     if (cells.isNotEmpty()) {
                         status = status.copy(withFishing = status.withFishing + 1)
                     }

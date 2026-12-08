@@ -324,6 +324,10 @@ class PortsContentController(
                         "pas du suivi en temps réel. L’AIS n’est obligatoire qu’à partir de 15 m. La plupart des " +
                         "petits navires n’en ont pas et n’apparaissent donc pas, et un navire qui coupe son AIS " +
                         "disparaît le temps de la coupure.</p>" +
+                        "<p>Sur la carte, chaque point d’un navire est un trait de pêche : une période où " +
+                        "Global Fishing Watch estime, d’après sa vitesse et sa route, qu’il pêchait, placée à sa " +
+                        "position. Ce ne sont pas ses positions AIS brutes, que Global Fishing Watch ne diffuse pas " +
+                        "point par point.</p>" +
                         "<h2>Les engins de pêche et la taille des navires</h2>" +
                         "<p>L’engin principal et la longueur de chaque navire sont ceux déclarés au " +
                         "${PortsSeo.FLEET_REGISTER}. Nous regroupons les engins en grandes familles à partir de " +

@@ -12,18 +12,20 @@ import WebGLVectorLayer from 'ol/layer/WebGLVector'
 import { fromLonLat, transformExtent } from 'ol/proj'
 import VectorSource from 'ol/source/Vector'
 import ImageTileSource from 'ol/source/ImageTile'
-import type { FlatStyle } from 'ol/style/flat'
+import type { FlatStyle, FlatStyleLike } from 'ol/style/flat'
 import { Fill, Stroke, Style, Text } from 'ol/style'
 import { MapboxVectorLayer } from 'ol-mapbox-style'
 import { createPortal } from 'react-dom'
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
 
-import type { FishingEffortPeriod, Port, PortFishingEffort } from '../api/types'
+import type { FishingEffortPeriod, Port, PortFishingEffort, VesselFishingEvent } from '../api/types'
 import { COLORS, FONTS, RADIUS as CORNER_RADIUS } from '../theme'
 import { type GearFamily, countVessels } from './gears'
 import { MOBILE_QUERY, PANEL_MARGIN, PANEL_WIDTH } from './layout'
-import { formatNumber, vessels } from './texts'
+import { FishingTimeline } from './FishingTimeline'
+import { DAY, WEEK, recencyOf, recencyStops, toTimeline, weekOf } from './fishingEvents'
+import { formatFishingEvent, formatNumber, vessels } from './texts'
 
 /** Free vector tiles from OpenStreetMap data, no key needed (openfreemap.org) */
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
@@ -36,6 +38,8 @@ const LABEL_ZOOM = 8.5
 export type VesselFishingEffort = {
   /** [longitude, latitude, hours of fishing] of each cell of 0.05° */
   cells: [number, number, number][]
+  /** Its fishing events at their positions, drawn instead of its cells when there are some */
+  events: VesselFishingEvent[]
   name: string
 }
 
@@ -86,6 +90,9 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
   const effortLayerRef = useRef<WebGLTileLayer>(undefined)
   const portEffortSourceRef = useRef(new VectorSource<Feature<Point>>())
   const portEffortLayerRef = useRef<HeatmapLayer>(undefined)
+  // Without spatial index, the features are drawn in the order they are added: the latest events last, on top
+  const eventsSourceRef = useRef(new VectorSource<Feature<Point>>({ useSpatialIndex: false }))
+  const eventsLayerRef = useRef<WebGLVectorLayer>(undefined)
   const [isEffortShown, setIsEffortShown] = useState(true)
   // OpenLayers moves the overlays' elements into the map: React renders into them through portals, never removing them
   const [tooltipElement] = useState(() => document.createElement('div'))
@@ -98,6 +105,11 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
   const onSelectRef = useRef(onSelect)
   const selectedLocodeRef = useRef(selectedLocode)
   const [hovered, setHovered] = useState<Port>()
+  const [hoveredEvent, setHoveredEvent] = useState<VesselFishingEvent>()
+  // The period chosen on the timeline, for these events only: another vessel shows all of its own
+  const [chosenRange, setChosenRange] = useState<{ events: VesselFishingEvent[]; range: [number, number] }>()
+  // The week under the pointer on the timeline, whose events are highlighted
+  const [timelineWeek, setTimelineWeek] = useState<number>()
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -142,6 +154,16 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
       weight: feature => feature.get('weight') as number
     })
     portEffortLayerRef.current = portEffortLayer
+    // The fishing events of the selected vessel, each at its position, above the grounds; zoomed out, a heatmap of them
+    // instead. Drawn on the GPU: choosing a period or hovering a week only updates variables
+    const eventsLayer = new WebGLVectorLayer({
+      minZoom: EVENTS_MIN_ZOOM,
+      source: eventsSourceRef.current,
+      style: EVENT_STYLE,
+      variables: NO_EVENT_HIGHLIGHT,
+      visible: false
+    })
+    eventsLayerRef.current = eventsLayer
     const tooltip = new Overlay({ element: tooltipElement, offset: [0, -18], positioning: 'bottom-center' })
     const pulse = new Overlay({ element: pulseElement, positioning: 'center-center', stopEvent: false })
     const map = new OlMap({
@@ -150,6 +172,7 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
         new MapboxVectorLayer({ styleUrl: BASEMAP_STYLE_URL }),
         effortLayer,
         portEffortLayer,
+        eventsLayer,
         portsLayer,
         labelsLayer
       ],
@@ -175,8 +198,18 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
       }
       const port = portAt(event.pixel)
       setHovered(current => (current?.locode === port?.locode ? current : port))
+      const fishingEvent = port
+        ? undefined
+        : map.forEachFeatureAtPixel(event.pixel, feature => feature.get('event') as VesselFishingEvent, {
+            hitTolerance: 4,
+            layerFilter: layer => layer === eventsLayer
+          })
+      setHoveredEvent(fishingEvent)
     })
-    map.getViewport()?.addEventListener('pointerleave', () => setHovered(undefined))
+    map.getViewport()?.addEventListener('pointerleave', () => {
+      setHovered(undefined)
+      setHoveredEvent(undefined)
+    })
 
     mapRef.current = map
     // A cell of the port's fishing grounds is about 5 km wide: its spot follows the zoom, so that the cells merge
@@ -239,10 +272,28 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
 
   // The fishing grounds: of the French vessels, or of the vessels of the selected port; for the trawls only
   // A vessel's own grounds are drawn whatever its gear
-  const isVesselEffortShown = Boolean(selectedLocode && vesselFishingEffort?.cells.length)
+  const isVesselEffortShown = Boolean(
+    selectedLocode && (vesselFishingEffort?.cells.length || vesselFishingEffort?.events.length)
+  )
   const isGearDrawn = isVesselEffortShown || !gear || (fishingEffort?.gearFamilies.includes(gear.id) ?? false)
   const isPortEffortShown = Boolean(selectedLocode && portFishingEffort) || isVesselEffortShown
+  // A vessel's own fishing events, each at its position; its cells until it is synchronised again
+  const vesselEvents =
+    isVesselEffortShown && vesselFishingEffort?.events.length ? vesselFishingEffort.events : undefined
   const shownCells = isVesselEffortShown ? vesselFishingEffort?.cells : portFishingEffort?.cells
+  const timeline = useMemo(() => (vesselEvents ? toTimeline(vesselEvents) : undefined), [vesselEvents])
+  const range = chosenRange && chosenRange.events === vesselEvents ? chosenRange.range : undefined
+  const setRange = (next: [number, number] | undefined) =>
+    setChosenRange(next && vesselEvents ? { events: vesselEvents, range: next } : undefined)
+  // Zoomed out, the heatmap of the events of the period: [longitude, latitude, hours] as the cells
+  const rangeEvents = useMemo(
+    () =>
+      vesselEvents
+        ?.filter(event => !range || (Date.parse(event.start) >= range[0] && Date.parse(event.start) < range[1]))
+        .map(({ hours, latitude, longitude }): [number, number, number] => [longitude, latitude, hours]),
+    [range, vesselEvents]
+  )
+  const heatmapCells = rangeEvents ?? shownCells
   useEffect(() => {
     const layer = effortLayerRef.current
     if (!layer) {
@@ -267,7 +318,7 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
   useEffect(() => {
     const source = portEffortSourceRef.current
     source.clear()
-    const cells = shownCells ?? []
+    const cells = heatmapCells ?? []
     // The square root keeps the less fished grounds visible next to the most fished ones, and a floor keeps a few hours
     // of fishing visible at all
     const maxWeight = Math.sqrt(Math.max(1, ...cells.map(([, , hours]) => hours)))
@@ -281,17 +332,84 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
       )
     )
     source.setAttributions(cells.length > 0 ? GFW_ATTRIBUTION : undefined)
+    // With events, the heatmap only while zoomed out, the events themselves closer
+    portEffortLayerRef.current?.setMaxZoom(vesselEvents ? EVENTS_MIN_ZOOM : Infinity)
     portEffortLayerRef.current?.setVisible(isEffortShown && isPortEffortShown && isGearDrawn)
-  }, [isEffortShown, isGearDrawn, isPortEffortShown, shownCells])
+  }, [heatmapCells, isEffortShown, isGearDrawn, isPortEffortShown, vesselEvents])
+
+  // The events from the earliest to the latest, their position in it their index on the GPU
+  const sortedEvents = useMemo(
+    () =>
+      (vesselEvents ?? [])
+        .map(event => ({ event, time: Date.parse(event.start) }))
+        // oxlint-disable-next-line unicorn/no-array-sort
+        .sort((a, b) => a.time - b.time),
+    [vesselEvents]
+  )
+  useEffect(() => {
+    const source = eventsSourceRef.current
+    source.clear()
+    // The square root, as for the cells: an event of a few hours stays visible next to the longest ones
+    const maxRoot = Math.sqrt(Math.max(1, ...sortedEvents.map(({ event }) => event.hours)))
+    source.addFeatures(
+      sortedEvents.map(
+        ({ event, time }, index) =>
+          new Feature({
+            // In days, which a float of the GPU holds to the minute, unlike milliseconds
+            day: time / DAY,
+            event,
+            geometry: new Point(fromLonLat([event.longitude, event.latitude])),
+            index,
+            recency: timeline ? recencyOf(time, timeline) : 1,
+            size: EVENT_MIN_RADIUS + (EVENT_MAX_RADIUS - EVENT_MIN_RADIUS) * (Math.sqrt(event.hours) / maxRoot)
+          })
+      )
+    )
+    source.setAttributions(sortedEvents.length > 0 ? GFW_ATTRIBUTION : undefined)
+    eventsLayerRef.current?.setVisible(isEffortShown && sortedEvents.length > 0)
+  }, [isEffortShown, sortedEvents, timeline])
+
+  // The event under the pointer, while the events are drawn
+  const shownEvent =
+    isEffortShown &&
+    hoveredEvent &&
+    vesselEvents?.includes(hoveredEvent) &&
+    (!range || (Date.parse(hoveredEvent.start) >= range[0] && Date.parse(hoveredEvent.start) < range[1]))
+      ? hoveredEvent
+      : undefined
+  const shownEventIndex = useMemo(
+    () => (shownEvent ? sortedEvents.findIndex(({ event }) => event === shownEvent) : -1),
+    [shownEvent, sortedEvents]
+  )
+
+  // The period, the week hovered on the timeline and the event under the pointer, as variables of the GPU's style
+  useEffect(() => {
+    eventsLayerRef.current?.updateStyleVariables({
+      fromDay: range ? range[0] / DAY : -Infinity,
+      hoveredIndex: shownEventIndex,
+      isWeekHighlighted: timelineWeek === undefined ? 0 : 1,
+      toDay: range ? range[1] / DAY : Infinity,
+      weekFrom: timelineWeek === undefined ? 0 : timelineWeek / DAY,
+      weekTo: timelineWeek === undefined ? 0 : (timelineWeek + WEEK) / DAY
+    })
+  }, [range, shownEventIndex, timelineWeek])
 
   // Zooms to the grounds of the selected vessel, once each
-  const vesselCells = isVesselEffortShown ? vesselFishingEffort?.cells : undefined
+  const vesselPositions = useMemo(
+    () =>
+      isVesselEffortShown
+        ? ((vesselFishingEffort?.events.length
+            ? vesselFishingEffort.events.map(({ latitude, longitude }) => [longitude, latitude])
+            : vesselFishingEffort?.cells.map(([longitude, latitude]) => [longitude, latitude])) ?? [])
+        : [],
+    [isVesselEffortShown, vesselFishingEffort]
+  )
   useEffect(() => {
-    if (!vesselCells?.length) {
+    if (vesselPositions.length === 0) {
       return
     }
-    const longitudes = vesselCells.map(([longitude]) => longitude)
-    const latitudes = vesselCells.map(([, latitude]) => latitude)
+    const longitudes = vesselPositions.map(([longitude]) => longitude ?? 0)
+    const latitudes = vesselPositions.map(([, latitude]) => latitude ?? 0)
     mapRef.current
       ?.getView()
       .fit(
@@ -307,7 +425,7 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
         ),
         { duration: 700, maxZoom: PORT_ZOOM - 1, padding: [24, 24, 24, 24] }
       )
-  }, [vesselCells])
+  }, [vesselPositions])
 
   // The port under the pointer, or the one hovered in the panel's list
   const shown = useMemo(
@@ -317,12 +435,18 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
 
   useEffect(() => {
     portsLayerRef.current?.updateStyleVariables({ hovered: shown?.locode ?? '' })
-    tooltipOverlayRef.current?.setPosition(shown && shown.locode !== selectedLocode ? positionOf(shown) : undefined)
-  }, [selectedLocode, shown])
+    tooltipOverlayRef.current?.setPosition(
+      shown && shown.locode !== selectedLocode
+        ? positionOf(shown)
+        : shownEvent
+          ? fromLonLat([shownEvent.longitude, shownEvent.latitude])
+          : undefined
+    )
+  }, [selectedLocode, shown, shownEvent])
 
   useEffect(() => {
-    mapRef.current?.getViewport()?.style.setProperty('cursor', hovered ? 'pointer' : '')
-  }, [hovered])
+    mapRef.current?.getViewport()?.style.setProperty('cursor', hovered ? 'pointer' : shownEvent ? 'help' : '')
+  }, [hovered, shownEvent])
 
   useEffect(() => {
     const view = mapRef.current?.getView()
@@ -439,6 +563,7 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
       </Controls>
       {createPortal(
         <Tooltip>
+          {!shown && shownEvent && <FishingEventTooltip event={shownEvent} />}
           {shown && (
             <>
               <strong>{shown.name}</strong>
@@ -454,6 +579,18 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
         tooltipElement
       )}
       {createPortal(<Pulse />, pulseElement)}
+      {timeline && isEffortShown && (
+        <TimelineCard>
+          <FishingTimeline
+            hoveredWeek={shownEvent ? weekOf(Date.parse(shownEvent.start)) : undefined}
+            onHoverWeek={setTimelineWeek}
+            onRangeChange={setRange}
+            range={range}
+            timeline={timeline}
+            vesselName={vesselFishingEffort?.name ?? ''}
+          />
+        </TimelineCard>
+      )}
       <Legend aria-label="Légende">
         <span>
           <i />
@@ -471,24 +608,37 @@ export const PortsMap = forwardRef<PortsMapHandle, Props>(function PortsMap(
                 !isVesselEffortShown && (!isGearDrawn || (isPortEffortShown && portFishingEffort?.trackedVessels === 0))
               }
             />
-            {isVesselEffortShown && vesselFishingEffort
-              ? `Zone de pêche : ${vesselFishingEffort.name}, d’après son AIS, ${formatPeriod(fishingEffort)}`
-              : !isGearDrawn
-                ? 'Zones de pêche : chalutiers seulement'
-                : isPortEffortShown
-                  ? portFishingEffort?.trackedVessels
-                    ? `Zones de pêche de ${vessels(portFishingEffort.trackedVessels)} suivi${portFishingEffort.trackedVessels > 1 ? 's' : ''} par AIS, ${formatPeriod(fishingEffort)}`
-                    : 'Aucun navire de ce port suivi par AIS'
-                  : gear
-                    ? `Zones de pêche, ${formatPeriod(fishingEffort)} · ${gear.label.toLowerCase()}`
-                    : // Without a gear, all the French vessels tracked by AIS: mostly trawlers, the small vessels lacking AIS
-                      `Zones de pêche des navires suivis par AIS (surtout des chalutiers), ${formatPeriod(fishingEffort)}`}
+            {vesselEvents && vesselFishingEffort
+              ? `Traits de pêche de ${vesselFishingEffort.name}, d’après son AIS`
+              : isVesselEffortShown && vesselFishingEffort
+                ? `Zone de pêche : ${vesselFishingEffort.name}, d’après son AIS, ${formatPeriod(fishingEffort)}`
+                : !isGearDrawn
+                  ? 'Zones de pêche : chalutiers seulement'
+                  : isPortEffortShown
+                    ? portFishingEffort?.trackedVessels
+                      ? `Zones de pêche de ${vessels(portFishingEffort.trackedVessels)} suivi${portFishingEffort.trackedVessels > 1 ? 's' : ''} par AIS, ${formatPeriod(fishingEffort)}`
+                      : 'Aucun navire de ce port suivi par AIS'
+                    : gear
+                      ? `Zones de pêche, ${formatPeriod(fishingEffort)} · ${gear.label.toLowerCase()}`
+                      : // Without a gear, all the French vessels tracked by AIS: mostly trawlers, the small vessels lacking AIS
+                        `Zones de pêche des navires suivis par AIS (surtout des chalutiers), ${formatPeriod(fishingEffort)}`}
           </span>
         )}
       </Legend>
     </>
   )
 })
+
+function FishingEventTooltip({ event }: { event: VesselFishingEvent }) {
+  const { day, duration } = formatFishingEvent(event)
+
+  return (
+    <>
+      <strong>{day}</strong>
+      <span>{duration}</span>
+    </>
+  )
+}
 
 const METROPOLITAN_FRANCE_CENTER = [2.4, 46.6]
 /** [west, south, east, north] */
@@ -756,6 +906,18 @@ const Legend = styled.div`
   }
 `
 
+/** Above the legend, beside the panel */
+const TimelineCard = styled.div`
+  position: absolute;
+  bottom: 56px;
+  left: ${PANEL_WIDTH + PANEL_MARGIN * 2}px;
+  z-index: 1;
+
+  @media ${MOBILE_QUERY} {
+    display: none;
+  }
+`
+
 const AuctionLine = styled.span`
   color: #f3c46b !important;
 `
@@ -814,6 +976,54 @@ function formatTonnes(tonnes: number): string {
 
 /** The width of a cell of the port's fishing grounds, 0.05° of latitude, in Web Mercator meters at French latitudes */
 const FISHING_CELL_METERS = 8_000
+
+/** Below this zoom, a heatmap of the selected vessel's events instead of the events themselves */
+const EVENTS_MIN_ZOOM = 7
+
+/** In pixels at zoom 9, of the shortest and of the longest fishing events of a vessel; smaller out, bigger in */
+const EVENT_MIN_RADIUS = 3.5
+const EVENT_MAX_RADIUS = 9
+
+const NO_EVENT_HIGHLIGHT = {
+  fromDay: -Infinity,
+  hoveredIndex: -1,
+  isWeekHighlighted: 0,
+  toDay: Infinity,
+  weekFrom: 0,
+  weekTo: 0
+}
+const IS_HOVERED_EVENT = ['==', ['get', 'index'], ['var', 'hoveredIndex']]
+const IS_IN_WEEK = ['all', ['>=', ['get', 'day'], ['var', 'weekFrom']], ['<', ['get', 'day'], ['var', 'weekTo']]]
+
+/**
+ * A fishing event: its area by its duration (radius by its square root), its colour by its date along RECENCY_RAMP,
+ * translucent so that the most fished grounds read darker, with a white ring to tell the overlapping ones apart. Only
+ * the events of the chosen period; those of the week hovered on the timeline stand out.
+ */
+const EVENT_STYLE = [
+  {
+    filter: ['all', ['>=', ['get', 'day'], ['var', 'fromDay']], ['<', ['get', 'day'], ['var', 'toDay']]],
+    style: {
+      'circle-fill-color': ['interpolate', ['linear'], ['get', 'recency'], ...recencyStops()],
+      'circle-opacity': [
+        'case',
+        IS_HOVERED_EVENT,
+        1,
+        ['==', ['var', 'isWeekHighlighted'], 1],
+        ['case', IS_IN_WEEK, 0.95, 0.12],
+        0.72
+      ],
+      'circle-radius': [
+        '*',
+        ['get', 'size'],
+        ['interpolate', ['linear'], ['zoom'], EVENTS_MIN_ZOOM, 0.55, 9, 1, 12, 1.5],
+        ['case', IS_HOVERED_EVENT, 1.25, 1]
+      ],
+      'circle-stroke-color': ['case', IS_HOVERED_EVENT, COLORS.ink, COLORS.white],
+      'circle-stroke-width': ['case', IS_HOVERED_EVENT, 2, 1.25]
+    }
+  }
+] as FlatStyleLike
 
 const GFW_ATTRIBUTION =
   'Zones de pêche : <a href="https://globalfishingwatch.org" rel="noopener" target="_blank">Powered by Global Fishing Watch</a>'

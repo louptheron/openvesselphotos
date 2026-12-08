@@ -90,8 +90,8 @@ function MapPage() {
   const vesselName = portDetails?.vessels.find(vessel => vessel.cfr === vesselCfr)?.name
   const vesselFishingEffort = useMemo<VesselFishingEffort | undefined>(
     () =>
-      vesselCfr && vesselActivity?.cells.length
-        ? { cells: vesselActivity.cells, name: vesselName ?? vesselCfr }
+      vesselCfr && (vesselActivity?.cells.length || vesselActivity?.fishingEvents.length)
+        ? { cells: vesselActivity.cells, events: vesselActivity.fishingEvents, name: vesselName ?? vesselCfr }
         : undefined,
     [vesselActivity, vesselCfr, vesselName]
   )

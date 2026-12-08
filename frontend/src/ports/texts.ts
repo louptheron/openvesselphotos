@@ -21,6 +21,26 @@ export function formatDate(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString('fr', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** A fishing event, e.g. "12 mars 2026" and "4 h 30 de pêche", its day in Paris time */
+export function formatFishingEvent({ hours, start }: { hours: number; start: string }): {
+  day: string
+  duration: string
+} {
+  const day = new Date(start).toLocaleDateString('fr', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Europe/Paris',
+    year: 'numeric'
+  })
+  const minutes = Math.round(hours * 60)
+  const duration =
+    minutes < 60
+      ? `${minutes} min`
+      : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`
+
+  return { day, duration: `${duration} de pêche` }
+}
+
 /** e.g. "12 345" */
 export function formatNumber(value: number): string {
   return value.toLocaleString('fr')

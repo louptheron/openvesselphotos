@@ -4,6 +4,7 @@ import org.openvesselphotos.config.UseCase
 import org.openvesselphotos.domain.fishing_activity.FishingActivityClient
 import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
 import org.openvesselphotos.domain.fishing_activity.FishingCell
+import org.openvesselphotos.domain.fishing_activity.FishingEvent
 import org.openvesselphotos.domain.fishing_activity.PortVisit
 import java.time.LocalDate
 
@@ -15,6 +16,8 @@ data class VesselActivity(
     val syncedOn: LocalDate?,
     /** Where it fished, by cell of 0.05° */
     val cells: List<FishingCell>,
+    /** Where it fished, event by event at its position, the earliest first; empty until synchronised again */
+    val fishingEvents: List<FishingEvent>,
     /** Its latest port calls, the latest first, with readable port names, e.g. Le Guilvinec */
     val portVisits: List<PortVisit>,
 )
@@ -35,6 +38,7 @@ class GetVesselActivity(
             isEnabled = fishingActivityClient.isEnabled,
             syncedOn = fishingActivityRepository.findSyncedOn(key),
             cells = fishingActivityRepository.findVesselCells(key),
+            fishingEvents = fishingActivityRepository.findVesselFishingEvents(key),
             portVisits =
                 fishingActivityRepository
                     .findVesselPortVisits(key)

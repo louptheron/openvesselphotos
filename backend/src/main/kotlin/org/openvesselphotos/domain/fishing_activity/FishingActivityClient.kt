@@ -21,9 +21,12 @@ data class PortVisit(
 
 /** A stretch of fishing of a vessel, observed from its positions (AIS) */
 data class FishingEvent(
+    /** Where it was, the position Global Fishing Watch gives it */
     val latitude: Double,
     val longitude: Double,
     val hours: Double,
+    val start: Instant,
+    val end: Instant,
 )
 
 /** Hours of fishing in a cell of the map, e.g. of 0.05° */

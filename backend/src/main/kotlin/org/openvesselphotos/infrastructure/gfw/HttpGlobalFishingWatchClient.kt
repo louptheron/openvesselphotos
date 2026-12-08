@@ -234,15 +234,7 @@ class HttpGlobalFishingWatchClient(
             val response = send(get(url), HttpResponse.BodyHandlers.ofString())
             check(response.statusCode() == 200) { "Global Fishing Watch fishing events: HTTP ${response.statusCode()}" }
             val page = jsonMapper.readTree(response.body())
-            page.path("entries").forEach { entry ->
-                val position = entry.path("position")
-                val start = entry.path("start").asString("")
-                val end = entry.path("end").asString("")
-                if (position.has("lat") && position.has("lon") && start.isNotEmpty() && end.isNotEmpty()) {
-                    val hours = Duration.between(Instant.parse(start), Instant.parse(end)).toMinutes() / 60.0
-                    events += FishingEvent(position.path("lat").asDouble(), position.path("lon").asDouble(), hours)
-                }
-            }
+            page.path("entries").forEach { entry -> toFishingEvent(entry)?.let { events += it } }
             offset = page.path("nextOffset").takeIf { it.isNumber }?.asInt()
         }
 
@@ -301,6 +293,24 @@ class HttpGlobalFishingWatchClient(
                 longitude = anchorage.path("lon").asDouble(),
                 start = instantOf(entry.path("start")),
                 end = instantOf(entry.path("end")),
+            )
+        }
+
+        /** A fishing event of the API, at its position, from its start to its end; null without them */
+        fun toFishingEvent(entry: JsonNode): FishingEvent? {
+            val position = entry.path("position")
+            val start = instantOf(entry.path("start"))
+            val end = instantOf(entry.path("end"))
+            if (!position.has("lat") || !position.has("lon") || start == null || end == null) {
+                return null
+            }
+
+            return FishingEvent(
+                latitude = position.path("lat").asDouble(),
+                longitude = position.path("lon").asDouble(),
+                hours = Duration.between(start, end).toMinutes() / 60.0,
+                start = start,
+                end = end,
             )
         }
 

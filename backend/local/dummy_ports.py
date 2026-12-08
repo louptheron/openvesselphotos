@@ -8,7 +8,9 @@ Writes SQL to stdout:
 - vessels based at each of them (vessel_home_ports), from all the home port sources;
 - their EU fleet register data (dummy-fleet-register.sql), and a hull marking;
 - the sales of the fish auctions of some ports, over two years, and the seasons of the species;
-- the zones where some vessels fished (vessel_fishing_cells), for the fishing effort layer;
+- where most vessels fished: their fishing events (vessel_fishing_events), drawn as points when a vessel is clicked,
+  and their sums by cell of 0.05° (vessel_fishing_cells), for the fishing grounds of the ports;
+- the latest port calls of those vessels (vessel_port_visits), mostly at their home port;
 - drawn photos of some vessels, in the three sizes (needs Pillow: `pip install pillow`).
 
 Every value is picked from a seeded random generator, so that a run gives the same data as the last one. Dummy vessels
@@ -21,7 +23,7 @@ import io
 import math
 import random
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 random.seed(20261127)
@@ -159,6 +161,21 @@ def sql(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def cell_of(coordinate: float) -> float:
+    """The centre of the cell of 0.05° of a coordinate, as SyncFishingActivity computes it, e.g. 47.67 → 47.675"""
+    return round(math.floor(coordinate / 0.05) * 0.05 + 0.025, 3)
+
+
+def moment(value: datetime) -> str:
+    """A timestamp to the minute, e.g. 2026-03-12T06:00Z"""
+    return value.strftime("%Y-%m-%dT%H:%MZ")
+
+
+def port_id(name: str) -> str:
+    """A port id in the style of Global Fishing Watch, e.g. Le Guilvinec → fra-le-guilvinec"""
+    return "fra-" + "-".join("".join(c if c.isalnum() else " " for c in name.lower()).split())
+
+
 def vessel_name() -> str:
     name = random.choice(NAMES)
     if random.random() < 0.35:
@@ -176,6 +193,9 @@ def main() -> None:
     out += [
         "DELETE FROM photos WHERE source_url LIKE 'https://example.invalid/dummy/%';",
         "DELETE FROM vessel_fishing_cells WHERE cfr LIKE 'FRA9%';",
+        "DELETE FROM vessel_fishing_events WHERE cfr LIKE 'FRA9%';",
+        "DELETE FROM vessel_port_visits WHERE cfr LIKE 'FRA9%';",
+        "DELETE FROM gfw_vessels WHERE cfr LIKE 'FRA9%';",
         "DELETE FROM vessel_home_ports WHERE cfr LIKE 'FRA9%';",
         "DELETE FROM home_port_checks WHERE cfr LIKE 'FRA9%';",
         "DELETE FROM vessels WHERE cfr LIKE 'FRA9%';",
@@ -191,6 +211,8 @@ def main() -> None:
             "latitude = excluded.latitude, longitude = excluded.longitude;"
         )
     out.append("")
+
+    ports_by_locode = {port[0]: port for port in PORTS}
 
     # Vessels based at each port, from all the sources of the home ports
     vessels = []
@@ -226,25 +248,60 @@ def main() -> None:
     )
     out.append("")
 
-    # Where a third of the vessels fished: cells of 0.05°, out to sea from their port
-    for cfr, _locode, latitude, longitude, _quartier, (sea_lat, sea_lon) in vessels:
-        if random.random() > 0.35:
+    # Where most vessels fished over the last 12 months: fishing events out to sea from their port, summed by cell of
+    # 0.05° as SyncFishingActivity does; and their latest port calls, mostly at their home port
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    for cfr, locode, latitude, longitude, _quartier, (sea_lat, sea_lon) in vessels:
+        if random.random() > 0.6:
             continue
-        reach = random.uniform(0.2, 1.4)
-        center_lat = latitude + sea_lat * reach + random.uniform(-0.15, 0.15)
-        center_lon = longitude + sea_lon * reach + random.uniform(-0.15, 0.15)
-        cells = {}
-        for _ in range(random.randint(8, 40)):
-            cell = (
-                round(round((center_lat + random.gauss(0, 0.12)) / 0.05) * 0.05, 3),
-                round(round((center_lon + random.gauss(0, 0.18)) / 0.05) * 0.05, 3),
+        # One to three grounds, the first the most fished
+        grounds = []
+        for _ in range(random.choice([1, 1, 2, 2, 3])):
+            reach = random.uniform(0.2, 1.4)
+            grounds.append(
+                (
+                    latitude + sea_lat * reach + random.uniform(-0.2, 0.2),
+                    longitude + sea_lon * reach + random.uniform(-0.2, 0.2),
+                )
             )
-            cells[cell] = cells.get(cell, 0) + round(random.uniform(1, 30), 2)
+        cells = {}
+        for _ in range(random.randint(20, 120)):
+            ground_lat, ground_lon = grounds[min(int(random.expovariate(1.2)), len(grounds) - 1)]
+            event_lat = round(ground_lat + random.gauss(0, 0.08), 5)
+            event_lon = round(ground_lon + random.gauss(0, 0.12), 5)
+            # A haul of a trawler: a few hours, sometimes a whole night
+            hours = round(min(14.0, max(0.5, random.gauss(3.5, 2))), 2)
+            start = now - timedelta(minutes=random.randint(24 * 60, 360 * 24 * 60))
+            end = start + timedelta(minutes=round(hours * 60))
+            out.append(
+                "INSERT INTO vessel_fishing_events (cfr, latitude, longitude, started_at, ended_at, hours) VALUES "
+                f"({sql(cfr)}, {event_lat}, {event_lon}, {sql(moment(start))}, {sql(moment(end))}, {hours});"
+            )
+            cell = (cell_of(event_lat), cell_of(event_lon))
+            cells[cell] = cells.get(cell, 0) + hours
         for (cell_lat, cell_lon), hours in cells.items():
             out.append(
                 "INSERT INTO vessel_fishing_cells (cfr, latitude, longitude, hours) VALUES "
                 f"({sql(cfr)}, {cell_lat}, {cell_lon}, {round(hours, 2)});"
             )
+        # Its 10 latest port calls, a few days apart; now and then at another port of the coast
+        arrival = now - timedelta(minutes=random.randint(6 * 60, 72 * 60))
+        for index in range(10):
+            port = PORTS[random.randrange(len(PORTS))] if random.random() < 0.2 else ports_by_locode[locode]
+            stay = timedelta(minutes=random.randint(8 * 60, 60 * 60))
+            # The latest call still going on for some vessels, and for those that have not left yet
+            end = None if index == 0 and (random.random() < 0.3 or arrival + stay > now) else arrival + stay
+            out.append(
+                "INSERT INTO vessel_port_visits (cfr, port_id, port_name, port_flag, latitude, longitude, started_at, "
+                f"ended_at) VALUES ({sql(cfr)}, {sql(port_id(port[1]))}, {sql(port[1].upper())}, 'FRA', {port[2]}, "
+                f"{port[3]}, {sql(moment(arrival))}, {sql(moment(end) if end else None)});"
+            )
+            arrival -= timedelta(minutes=random.randint(24 * 60, 9 * 24 * 60)) + stay
+        # Synchronised today; no Global Fishing Watch ids, so that a real synchronisation leaves them alone
+        out.append(
+            f"INSERT INTO gfw_vessels (cfr, vessel_ids, looked_up_on, synced_on) VALUES ({sql(cfr)}, '', "
+            f"{sql(TODAY)}, {sql(TODAY)});"
+        )
     out.append("")
 
     # The auctions: the last year and the one before, the total of all species and each species
