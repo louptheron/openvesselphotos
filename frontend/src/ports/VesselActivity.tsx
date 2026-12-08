@@ -1,4 +1,5 @@
-import styled from 'styled-components'
+import { useState } from 'react'
+import styled, { css } from 'styled-components'
 
 import { useGetVesselActivityQuery } from '../api/api'
 import type { VesselPortVisit } from '../api/types'
@@ -6,6 +7,8 @@ import { COLORS } from '../theme'
 import { formatDate } from './texts'
 
 const GFW_URL = 'https://globalfishingwatch.org'
+/** The port calls shown before "Voir les N escales" */
+const SHOWN_VISITS = 5
 
 /**
  * What a vessel did over the last 12 months, from its positions (AIS) on Global Fishing Watch: its latest port calls;
@@ -13,6 +16,7 @@ const GFW_URL = 'https://globalfishingwatch.org'
  */
 export function VesselActivity({ cfr, isInCard = false }: { cfr: string; isInCard?: boolean }) {
   const { data, isError, isLoading } = useGetVesselActivityQuery(cfr)
+  const [areAllVisitsShown, setAreAllVisitsShown] = useState(false)
 
   if (isLoading) {
     return (
@@ -39,14 +43,19 @@ export function VesselActivity({ cfr, isInCard = false }: { cfr: string; isInCar
       {data.portVisits.length > 0 ? (
         <>
           <Heading>Dernières escales</Heading>
-          <Visits>
-            {data.portVisits.map(visit => (
+          <Visits $isStacked={isInCard}>
+            {(areAllVisitsShown ? data.portVisits : data.portVisits.slice(0, SHOWN_VISITS)).map(visit => (
               <li key={visit.start}>
                 <span>{visit.portName}</span>
                 <time dateTime={visit.start}>{formatStay(visit)}</time>
               </li>
             ))}
           </Visits>
+          {data.portVisits.length > SHOWN_VISITS && (
+            <MoreButton onClick={() => setAreAllVisitsShown(!areAllVisitsShown)} type="button">
+              {areAllVisitsShown ? 'Moins d’escales' : `Voir les ${data.portVisits.length} escales`}
+            </MoreButton>
+          )}
         </>
       ) : (
         <p>Aucune escale relevée ces 12 derniers mois.</p>
@@ -92,14 +101,24 @@ export function formatStay({ end, start }: Pick<VesselPortVisit, 'end' | 'start'
   return from === to ? from : `${from} – ${to}`
 }
 
+/** In a card, a box below it; in a row, the continuation of the highlighted vessel, aligned with its name */
 const Block = styled.div<{ $isInCard: boolean }>`
-  margin: ${({ $isInCard }) => ($isInCard ? '0 6px 8px' : '0 12px 10px 48px')};
-  padding: 8px 10px;
-  border-left: 3px solid ${COLORS.accent};
   background: ${COLORS.accentSoft};
   color: ${COLORS.ink};
   font-size: 12.5px;
   line-height: 1.45;
+
+  ${({ $isInCard }) =>
+    $isInCard
+      ? css`
+          margin: 2px 8px 8px;
+          padding: 8px 9px;
+          border-left: 3px solid ${COLORS.accent};
+        `
+      : css`
+          padding: 2px 12px 12px 48px;
+          box-shadow: inset 3px 0 0 ${COLORS.accent};
+        `}
 
   p {
     margin: 6px 0 0;
@@ -110,8 +129,9 @@ const Heading = styled.div`
   font-weight: 600;
 `
 
-const Visits = styled.ul`
-  margin: 4px 0 0;
+/** In a card, too narrow for a port and its dates on one line, a timeline: the port, then its dates below */
+const Visits = styled.ul<{ $isStacked: boolean }>`
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 
@@ -121,11 +141,71 @@ const Visits = styled.ul`
     gap: 8px;
   }
 
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   time {
     flex: none;
     color: ${COLORS.muted};
     font-variant-numeric: tabular-nums;
   }
+
+  ${({ $isStacked }) =>
+    $isStacked &&
+    css`
+      li {
+        position: relative;
+        flex-direction: column;
+        gap: 0;
+        padding: 0 0 6px 14px;
+      }
+
+      /* The dot of the call and the line to the previous one */
+      li::before {
+        position: absolute;
+        top: 6px;
+        left: 0;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: ${COLORS.accent};
+        content: '';
+      }
+
+      li:not(:last-child)::after {
+        position: absolute;
+        top: 13px;
+        bottom: -6px;
+        left: 3px;
+        width: 1px;
+        background: ${COLORS.accent};
+        content: '';
+        opacity: 0.4;
+      }
+
+      span {
+        font-weight: 600;
+      }
+
+      time {
+        font-size: 11.5px;
+      }
+    `}
+`
+
+const MoreButton = styled.button`
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: ${COLORS.link};
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 `
 
 const Note = styled.p`

@@ -680,7 +680,10 @@ function VesselBadges({ vessel }: { vessel: PortVessel }) {
 }
 
 type VesselItemProps = {
-  /** Shows or hides the AIS activity of the vessel; none without Global Fishing Watch */
+  /**
+   * Where a click on the vessel shows or hides its AIS activity, its page on Open Vessel Photos then being a link below;
+   * none without Global Fishing Watch, the click then opening its page
+   */
   activityLink: To | undefined
   isTarget: boolean
   /** Opens the form to say the vessel is based at another port */
@@ -699,12 +702,19 @@ function VesselCard({ activityLink, isTarget, onCorrect, vessel }: VesselItemPro
   return (
     <CardItem id={`navire-${vessel.cfr}`}>
       <Card
-        $isLink={Boolean(pageUrl)}
+        $isLink={Boolean(activityLink ?? pageUrl)}
         data-target={isTarget}
-        as={pageUrl ? 'a' : 'div'}
-        href={pageUrl}
-        rel={pageUrl ? 'noopener' : undefined}
-        target={pageUrl ? '_blank' : undefined}
+        {...(activityLink
+          ? {
+              'aria-expanded': isTarget,
+              as: Link,
+              replace: true,
+              title: getActivityTitle(isTarget, name),
+              to: activityLink
+            }
+          : pageUrl
+            ? { as: 'a', href: pageUrl, rel: 'noopener', target: '_blank' }
+            : {})}
       >
         <Picture $sky={getSkyAndSea(SKIES[0] ?? COLORS.info, 72)}>
           {photo && (
@@ -732,7 +742,7 @@ function VesselCard({ activityLink, isTarget, onCorrect, vessel }: VesselItemPro
         </CardBody>
       </Card>
       <ItemActions>
-        {activityLink && <ActivityLink activityLink={activityLink} isTarget={isTarget} name={name} />}
+        {activityLink && pageUrl && <OpenVesselPhotosLink name={name} pageUrl={pageUrl} />}
         <CorrectButton onClick={onCorrect} title={`${name} n’est pas basé à ce port ? Signalez-le`} type="button">
           Mauvais port&nbsp;?
         </CorrectButton>
@@ -763,18 +773,33 @@ function VesselRow({ activityLink, isTarget, onCorrect, vessel }: VesselItemProp
           </Facts>
         )}
         <VesselBadges vessel={vessel} />
-        {pageUrl && <RowCta>Voir sur Open Vessel Photos</RowCta>}
+        {activityLink ? (
+          <RowCta>{isTarget ? 'Masquer l’activité' : 'Voir l’activité AIS'}</RowCta>
+        ) : (
+          pageUrl && <RowCta>Voir sur Open Vessel Photos</RowCta>
+        )}
       </RowMain>
       <RowAside>
         {length && <Length title="Longueur hors tout">{length}</Length>}
-        {pageUrl && <ArrowIcon />}
+        {!activityLink && pageUrl && <ArrowIcon />}
       </RowAside>
     </>
   )
 
   return (
     <Row id={`navire-${vessel.cfr}`}>
-      {pageUrl ? (
+      {activityLink ? (
+        <RowContent
+          aria-expanded={isTarget}
+          as={Link}
+          data-target={isTarget}
+          replace
+          title={getActivityTitle(isTarget, name)}
+          to={activityLink}
+        >
+          {content}
+        </RowContent>
+      ) : pageUrl ? (
         <RowContent
           as="a"
           data-target={isTarget}
@@ -788,8 +813,9 @@ function VesselRow({ activityLink, isTarget, onCorrect, vessel }: VesselItemProp
       ) : (
         <RowContent data-target={isTarget}>{content}</RowContent>
       )}
+      {isTarget && activityLink && <VesselActivity cfr={vessel.cfr} />}
       <ItemActions $inRow>
-        {activityLink && <ActivityLink $inRow activityLink={activityLink} isTarget={isTarget} name={name} />}
+        {activityLink && pageUrl && <OpenVesselPhotosLink $inRow name={name} pageUrl={pageUrl} />}
         <CorrectButton
           $inRow
           onClick={onCorrect}
@@ -799,7 +825,6 @@ function VesselRow({ activityLink, isTarget, onCorrect, vessel }: VesselItemProp
           Mauvais port&nbsp;?
         </CorrectButton>
       </ItemActions>
-      {isTarget && activityLink && <VesselActivity cfr={vessel.cfr} />}
     </Row>
   )
 }
@@ -1389,32 +1414,23 @@ const CardItem = styled.li`
   }
 `
 
-/** Opens or closes the AIS activity of the vessel, in its item and on the map */
-function ActivityLink({
-  $inRow,
-  activityLink,
-  isTarget,
-  name
-}: {
-  $inRow?: boolean
-  activityLink: To
-  isTarget: boolean
-  name: string
-}) {
+/** The title of a vessel whose click opens or closes its AIS activity, in its item and on the map */
+function getActivityTitle(isTarget: boolean, name: string): string {
+  return isTarget ? 'Masquer son activité' : `Dernières escales et zone de pêche de ${name} d’après son AIS`
+}
+
+/** Its page on Open Vessel Photos, when a click on the vessel shows its AIS activity */
+function OpenVesselPhotosLink({ $inRow, name, pageUrl }: { $inRow?: boolean; name: string; pageUrl: string }) {
   return (
-    <ActivityAnchor
+    <OpenVesselPhotosAnchor
       $inRow={$inRow}
-      aria-expanded={isTarget}
-      replace
-      title={
-        isTarget
-          ? 'Masquer son activité'
-          : `Dernières escales et zone de pêche ${name.length > 0 ? `de ${name} ` : ''}d’après son AIS`
-      }
-      to={activityLink}
+      href={pageUrl}
+      rel="noopener"
+      target="_blank"
+      title={`${name} sur Open Vessel Photos (nouvel onglet)`}
     >
-      {isTarget ? 'Masquer l’activité' : 'Activité AIS'}
-    </ActivityAnchor>
+      Fiche Open Vessel Photos
+    </OpenVesselPhotosAnchor>
   )
 }
 
@@ -1425,7 +1441,8 @@ const ItemActions = styled.div<{ $inRow?: boolean }>`
 `
 
 const itemAction = css<{ $inRow?: boolean | undefined }>`
-  align-self: ${({ $inRow }) => ($inRow ? 'flex-end' : 'flex-start')};
+  display: inline-flex;
+  align-items: center;
   min-height: 32px;
   margin: ${({ $inRow }) => ($inRow ? '-6px 6px 2px 0' : '-4px 0 2px 5px')};
   padding: 0 6px;
@@ -1448,7 +1465,7 @@ const CorrectButton = styled.button<{ $inRow?: boolean | undefined }>`
   ${itemAction}
 `
 
-const ActivityAnchor = styled(Link)<{ $inRow?: boolean | undefined }>`
+const OpenVesselPhotosAnchor = styled.a<{ $inRow?: boolean | undefined }>`
   ${itemAction}
 `
 
