@@ -14,6 +14,7 @@ import org.openvesselphotos.domain.entities.Vessel
 import org.openvesselphotos.domain.entities.WikidataData
 import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
 import org.openvesselphotos.domain.fishing_activity.FishingCell
+import org.openvesselphotos.domain.fishing_activity.FishingEvent
 import org.openvesselphotos.domain.fishing_activity.PortVisit
 import org.openvesselphotos.domain.images.ImageDownloader
 import org.openvesselphotos.domain.use_cases.public_api.RecordUsage
@@ -2003,6 +2004,25 @@ class PublicAndAdminApiITests {
         val cfr = "FRA000977001"
         fishingActivityRepository.saveVesselIds(cfr, listOf("gfw-id"))
         fishingActivityRepository.replaceCells(cfr, listOf(FishingCell(47.625, -4.375, 12.5)))
+        fishingActivityRepository.replaceFishingEvents(
+            cfr,
+            listOf(
+                FishingEvent(
+                    47.61234,
+                    -4.38765,
+                    4.5,
+                    Instant.parse("2026-03-12T06:00:00Z"),
+                    Instant.parse("2026-03-12T10:30:00Z"),
+                ),
+                FishingEvent(
+                    47.6,
+                    -4.4,
+                    2.0,
+                    Instant.parse("2026-02-01T06:00:00Z"),
+                    Instant.parse("2026-02-01T08:00:00Z"),
+                ),
+            ),
+        )
         fishingActivityRepository.replacePortVisits(
             cfr,
             listOf(
@@ -2026,6 +2046,13 @@ class PublicAndAdminApiITests {
             .andExpect(jsonPath("$.syncedOn").isNotEmpty)
             .andExpect(jsonPath("$.cells[0][0]").value(-4.375))
             .andExpect(jsonPath("$.cells[0][2]").value(12.5))
+            // The fishing events at their precise positions, the earliest first
+            .andExpect(jsonPath("$.fishingEvents.length()").value(2))
+            .andExpect(jsonPath("$.fishingEvents[0].start").value("2026-02-01T06:00:00Z"))
+            .andExpect(jsonPath("$.fishingEvents[1].latitude").value(47.61234))
+            .andExpect(jsonPath("$.fishingEvents[1].longitude").value(-4.38765))
+            .andExpect(jsonPath("$.fishingEvents[1].hours").value(4.5))
+            .andExpect(jsonPath("$.fishingEvents[1].end").value("2026-03-12T10:30:00Z"))
             .andExpect(jsonPath("$.portVisits.length()").value(2))
             .andExpect(jsonPath("$.portVisits[0].portName").value("Le Guilvinec"))
             .andExpect(jsonPath("$.portVisits[0].end").isNotEmpty)
@@ -2035,6 +2062,7 @@ class PublicAndAdminApiITests {
             .perform(get("/v1/ports/vessels/FRA000977002/activity"))
             .andExpect(jsonPath("$.syncedOn").doesNotExist())
             .andExpect(jsonPath("$.cells.length()").value(0))
+            .andExpect(jsonPath("$.fishingEvents.length()").value(0))
             .andExpect(jsonPath("$.portVisits.length()").value(0))
     }
 }

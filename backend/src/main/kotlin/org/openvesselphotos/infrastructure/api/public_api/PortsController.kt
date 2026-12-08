@@ -124,6 +124,16 @@ class PortsController(
                 isEnabled = activity.isEnabled,
                 syncedOn = activity.syncedOn,
                 cells = activity.cells.map { listOf(it.longitude, it.latitude, it.hours) },
+                fishingEvents =
+                    activity.fishingEvents.map {
+                        FishingEventDataOutput(
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            start = it.start,
+                            end = it.end,
+                            hours = it.hours,
+                        )
+                    },
                 portVisits =
                     activity.portVisits.mapNotNull { visit ->
                         visit.start?.let {
@@ -166,8 +176,19 @@ data class VesselActivityDataOutput(
     val syncedOn: LocalDate?,
     /** [longitude, latitude, hours of fishing] of each cell */
     val cells: List<List<Double>>,
+    /** Its fishing events, each at its position, the earliest first; empty until synchronised again */
+    val fishingEvents: List<FishingEventDataOutput>,
     /** The latest port calls, the latest first */
     val portVisits: List<PortVisitDataOutput>,
+)
+
+/** A stretch of fishing estimated by Global Fishing Watch from the vessel's positions (AIS) */
+data class FishingEventDataOutput(
+    val latitude: Double,
+    val longitude: Double,
+    val start: Instant,
+    val end: Instant,
+    val hours: Double,
 )
 
 data class PortVisitDataOutput(

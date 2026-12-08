@@ -565,11 +565,22 @@ export type PortFishingEffort = {
 export type VesselActivity = {
   /** [longitude, latitude, hours of fishing] of each cell of 0.05° */
   cells: [number, number, number][]
+  /** Where it fished, event by event at its position, the earliest first; empty until synchronised again */
+  fishingEvents: VesselFishingEvent[]
   isEnabled: boolean
   /** The latest port calls, the latest first */
   portVisits: VesselPortVisit[]
   /** When it was last synchronised; null when never, e.g. without AIS */
   syncedOn: string | null
+}
+
+/** A stretch of fishing estimated by Global Fishing Watch from the vessel's positions (AIS), at its position */
+export type VesselFishingEvent = {
+  end: string
+  hours: number
+  latitude: number
+  longitude: number
+  start: string
 }
 
 export type VesselPortVisit = {

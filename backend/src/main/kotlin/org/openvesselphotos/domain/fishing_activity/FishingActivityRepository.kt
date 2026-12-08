@@ -25,6 +25,12 @@ interface FishingActivityRepository {
         cells: List<FishingCell>,
     )
 
+    /** Replaces the fishing events of the vessel, each at its position */
+    fun replaceFishingEvents(
+        cfr: String,
+        events: List<FishingEvent>,
+    )
+
     /** Replaces the latest port calls of the vessel, and notes that it was synchronised today */
     fun replacePortVisits(
         cfr: String,
@@ -33,6 +39,9 @@ interface FishingActivityRepository {
 
     /** Where the vessel fished, by cell */
     fun findVesselCells(cfr: String): List<FishingCell>
+
+    /** The fishing events of the vessel, the earliest first */
+    fun findVesselFishingEvents(cfr: String): List<FishingEvent>
 
     /** The latest port calls of the vessel, the latest first */
     fun findVesselPortVisits(cfr: String): List<PortVisit>

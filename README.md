@@ -226,10 +226,13 @@ the other French fishing vessels are mostly too small to carry AIS, and their ma
   the ports site on Global Fishing Watch (by MMSI, call sign, then name) and stores its fishing hours by cell of 0.05°
   (`SyncFishingActivity`); `/v1/ports/{locode}/fishing-effort` sums them, drawn as a heatmap. To run again every month
   or so; `?port=FRLRT` synchronises one port.
-- Each vessel: the same synchronisation stores its latest 10 port calls (`vessel_port_visits`).
-  `/v1/ports/vessels/{cfr}/activity` gives them with its own cells (`GetVesselActivity`). On the ports site, "Activité
-  AIS" in a vessel's item (`?navire=CFR`) lists its port calls and draws its fishing grounds instead of the port's. AIS
-  is only mandatory from 15 m, and the data is as of the last synchronisation, not live.
+- Each vessel: the same synchronisation stores its latest 10 port calls (`vessel_port_visits`) and its fishing events,
+  each at its position (`vessel_fishing_events`). `/v1/ports/vessels/{cfr}/activity` gives them with its own cells
+  (`GetVesselActivity`). On the ports site, "Activité AIS" in a vessel's item (`?navire=CFR`) lists its port calls and
+  draws its fishing events as points instead of the port's grounds: area by duration, colour by date (latest darker and
+  on top), drawn with WebGL, a heatmap of them when zoomed out. A timeline of its fishing hours per week, under the map,
+  is their colour legend and shows the events of a period only. Its cells until it is synchronised again. Global Fishing Watch does not serve raw AIS positions or tracks: the events are the most precise
+  data it gives. AIS is only mandatory from 15 m, and the data is as of the last synchronisation, not live.
 - In `/admin` → "Ports d'attache par les escales", a background search gives a home port to the French vessels of the
   EU fleet register without one: the French port each visited most in a year (any port otherwise), when that port is
   on the map. Imported home ports take precedence (`FindHomePortsFromPortVisits`).

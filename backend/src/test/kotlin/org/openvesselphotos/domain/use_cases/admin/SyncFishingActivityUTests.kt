@@ -10,14 +10,22 @@ import java.time.Instant
 class SyncFishingActivityUTests {
     @Test
     fun `toCells Should sum the hours of fishing by cell of 0,05 degree`() {
+        val start = Instant.parse("2026-03-12T06:00:00Z")
+
+        fun event(
+            latitude: Double,
+            longitude: Double,
+            hours: Double,
+        ) = FishingEvent(latitude, longitude, hours, start, start.plusSeconds((hours * 3600).toLong()))
+
         val cells =
             SyncFishingActivity.toCells(
                 listOf(
-                    FishingEvent(47.671, -3.415, 2.0),
-                    FishingEvent(47.699, -3.401, 1.5),
-                    FishingEvent(47.71, -3.40, 4.0),
+                    event(47.671, -3.415, 2.0),
+                    event(47.699, -3.401, 1.5),
+                    event(47.71, -3.40, 4.0),
                     // Not fishing
-                    FishingEvent(47.67, -3.41, 0.0),
+                    event(47.67, -3.41, 0.0),
                 ),
             )
 

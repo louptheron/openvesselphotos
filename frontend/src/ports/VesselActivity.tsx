@@ -28,7 +28,7 @@ export function VesselActivity({ cfr, isInCard = false }: { cfr: string; isInCar
   if (isError || !data?.isEnabled) {
     return <Block $isInCard={isInCard}>Activité indisponible pour le moment.</Block>
   }
-  if (data.cells.length === 0 && data.portVisits.length === 0) {
+  if (data.cells.length === 0 && data.fishingEvents.length === 0 && data.portVisits.length === 0) {
     return (
       <Block $isInCard={isInCard}>
         Aucune position AIS de ce navire ces 12 derniers mois. L’AIS n’est obligatoire qu’à partir de 15&nbsp;m : la
@@ -61,9 +61,11 @@ export function VesselActivity({ cfr, isInCard = false }: { cfr: string; isInCar
         <p>Aucune escale relevée ces 12 derniers mois.</p>
       )}
       <p>
-        {data.cells.length > 0
-          ? 'Sa zone de pêche des 12 derniers mois est affichée sur la carte.'
-          : 'Aucune pêche relevée ces 12 derniers mois.'}
+        {data.fishingEvents.length > 0
+          ? `Ses ${data.fishingEvents.length} traits de pêche des 12 derniers mois sont sur la carte, chacun à sa position.`
+          : data.cells.length > 0
+            ? 'Sa zone de pêche des 12 derniers mois est affichée sur la carte.'
+            : 'Aucune pêche relevée ces 12 derniers mois.'}
       </p>
       {data.syncedOn && <Source syncedOn={data.syncedOn} />}
     </Block>

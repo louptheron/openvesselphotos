@@ -3,6 +3,7 @@ package org.openvesselphotos.infrastructure.database.repositories
 import org.openvesselphotos.domain.entities.HomePortCandidate
 import org.openvesselphotos.domain.fishing_activity.FishingActivityRepository
 import org.openvesselphotos.domain.fishing_activity.FishingCell
+import org.openvesselphotos.domain.fishing_activity.FishingEvent
 import org.openvesselphotos.domain.fishing_activity.HomePortCheck
 import org.openvesselphotos.domain.fishing_activity.HomePortCheckResult
 import org.openvesselphotos.domain.fishing_activity.PortVisit
@@ -143,6 +144,29 @@ class JdbcFishingActivityRepository(
         )
     }
 
+    override fun replaceFishingEvents(
+        cfr: String,
+        events: List<FishingEvent>,
+    ) {
+        jdbcTemplate.update("DELETE FROM vessel_fishing_events WHERE cfr = ?", cfr)
+        jdbcTemplate.batchUpdate(
+            """
+            INSERT INTO vessel_fishing_events (cfr, latitude, longitude, started_at, ended_at, hours)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+            events.map {
+                arrayOf<Any?>(
+                    cfr,
+                    it.latitude,
+                    it.longitude,
+                    Timestamp.from(it.start),
+                    Timestamp.from(it.end),
+                    it.hours,
+                )
+            },
+        )
+    }
+
     override fun replacePortVisits(
         cfr: String,
         visits: List<PortVisit>,
@@ -176,6 +200,21 @@ class JdbcFishingActivityRepository(
         jdbcTemplate.query(
             "SELECT latitude, longitude, hours FROM vessel_fishing_cells WHERE cfr = ?",
             { row, _ -> FishingCell(row.getDouble("latitude"), row.getDouble("longitude"), row.getDouble("hours")) },
+            cfr,
+        )
+
+    override fun findVesselFishingEvents(cfr: String): List<FishingEvent> =
+        jdbcTemplate.query(
+            "SELECT * FROM vessel_fishing_events WHERE cfr = ? ORDER BY started_at",
+            { row, _ ->
+                FishingEvent(
+                    latitude = row.getDouble("latitude"),
+                    longitude = row.getDouble("longitude"),
+                    hours = row.getDouble("hours"),
+                    start = row.getTimestamp("started_at").toInstant(),
+                    end = row.getTimestamp("ended_at").toInstant(),
+                )
+            },
             cfr,
         )
 
