@@ -27,7 +27,7 @@
     "ol": "10.11.0",
     "ol-mapbox-style": "13.9.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "react-dom": "19.3.1",
     "react-redux": "9.3.1",
     "react-router-dom": "7.18.7",
     "styled-components": "6.6.0"
@@ -36,7 +36,7 @@
     "@prettier/plugin-oxc": "0.2.4",
     "@tsconfig/vite-react": "8.1.2",
     "@types/react": "18.3.31",
-    "@types/react-dom": "18.3.7",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "oxlint": "1.95.0",
     "prettier": "3.10.1",
