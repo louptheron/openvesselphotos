@@ -16,7 +16,7 @@ RUN npm run build
 ###########################
 # Build backend with gradle #
 ###########################
-FROM gradle:9.9.2-jdk21 AS build-back
+FROM gradle:9.9.4-jdk21 AS build-back
 
 WORKDIR /home/gradle/app
 COPY settings.gradle.kts build.gradle.kts ./
