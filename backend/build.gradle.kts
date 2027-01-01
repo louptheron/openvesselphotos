@@ -2,16 +2,16 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 
-val springBootVersion = "4.2.0"
-val kotlinVersion = "2.4.21"
+val springBootVersion = "4.2.1"
+val kotlinVersion = "2.5.0"
 
 plugins {
-    id("org.springframework.boot") version "4.2.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.jetbrains.kotlin.plugin.spring") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.spring") version "2.5.0"
 
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.jpa") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.jpa") version "2.5.0"
 
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
 }
@@ -57,8 +57,8 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
 
     // Data / persistence
-    implementation("org.flywaydb:flyway-core:13.13.0")
-    implementation("org.flywaydb:flyway-database-postgresql:13.13.0")
+    implementation("org.flywaydb:flyway-core:13.15.0")
+    implementation("org.flywaydb:flyway-database-postgresql:13.15.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
 
     // Images: EXIF orientation
